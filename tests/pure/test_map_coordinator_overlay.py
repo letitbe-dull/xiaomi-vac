@@ -32,7 +32,7 @@ def _overlay_methods():
     src = open(os.path.join(_PKG, "map_coordinator.py"), encoding="utf-8").read()
     tree = ast.parse(src)
     wanted = {"_set_position", "_merge_trail", "_apply_points", "_apply_local_track",
-              "_start_live_track"}
+              "_local_trail_supported", "_start_live_track"}
     body = [
         node
         for klass in tree.body
@@ -42,12 +42,16 @@ def _overlay_methods():
     ]
     found = {n.name for n in body}
     assert found == wanted, f"методы переименованы — поправьте тест (найдено: {found})"
+    wanted_consts = {"_LIVE_TRAIL_MAX_POINTS", "_LOCAL_TRAIL_PROFILES"}
     constants = [
         node for node in tree.body
         if isinstance(node, ast.Assign)
-        and any(getattr(t, "id", None) == "_LIVE_TRAIL_MAX_POINTS" for t in node.targets)
+        and any(getattr(t, "id", None) in wanted_consts for t in node.targets)
     ]
-    assert constants, "нет _LIVE_TRAIL_MAX_POINTS — поправьте тест"
+    found_consts = {
+        t.id for node in constants for t in node.targets if getattr(t, "id", None)
+    }
+    assert found_consts == wanted_consts, f"нет констант {wanted_consts - found_consts}"
     module = ModuleType("overlay_under_test")
     module._LOGGER = SimpleNamespace(debug=lambda *a, **k: None)
     module.MapResult = SimpleNamespace
@@ -68,15 +72,19 @@ def _fake_create_task(coro):
 class Holder:
     """Stand-in for XiaomiMapCoordinator with just the attributes the methods use."""
 
-    def __init__(self, module, *, brand="ijai", activity="cleaning", trail=None):
+    def __init__(self, module, *, brand="ijai", profile_id="ijai.v3",
+                 activity="cleaning", trail=None):
         self._m = module
-        self._device = SimpleNamespace(profile=SimpleNamespace(brand=brand))
+        self._device = SimpleNamespace(
+            profile=SimpleNamespace(brand=brand, profile_id=profile_id)
+        )
         self._control = SimpleNamespace(data=SimpleNamespace(activity=activity))
         self._live_trail = list(trail or [])
         self._set_position = MethodType(module._set_position, self)
         self._merge_trail = MethodType(module._merge_trail, self)
         self._apply_points = MethodType(module._apply_points, self)
         self._apply_local_track = MethodType(module._apply_local_track, self)
+        self._local_trail_supported = MethodType(module._local_trail_supported, self)
         self._start_live_track = MethodType(module._start_live_track, self)
         self._live_track_task = None
         self._async_live_track = _noop
@@ -256,7 +264,7 @@ def test_no_fresh_points_and_no_trail_leave_the_payload_alone(overlay):
 
 
 def test_other_brands_are_left_alone(overlay):
-    coord = Holder(overlay, brand="dreame")
+    coord = Holder(overlay, brand="dreame", profile_id="dreame.p2008")
     data = _payload()
 
     coord._apply_local_track(data, TRAIL)
@@ -265,14 +273,33 @@ def test_other_brands_are_left_alone(overlay):
     assert data.vector["path"] == CACHED_PATH
 
 
-def test_the_local_track_poll_only_starts_for_ijai(overlay):
-    """Other profiles expose 10/5 with unverified units — leave them on the cloud map."""
-    for brand, expected in (("ijai", "task"), ("dreame", None), ("xiaomi", None)):
-        coord = Holder(overlay, brand=brand)
+def test_the_local_track_poll_only_starts_for_the_verified_profile(overlay):
+    """Only ijai.v3's 10/5 shape is verified — others stay on the cloud map."""
+    cases = (
+        ("ijai", "ijai.v3", "task"),
+        ("ijai", "ijai.v17", None),
+        ("ijai", "ijai.v1", None),
+        ("dreame", "dreame.p2008", None),
+        ("xiaomi", "xiaomi.c101", None),
+        ("viomi", "viomi.v45", None),
+    )
+    for brand, profile_id, expected in cases:
+        coord = Holder(overlay, brand=brand, profile_id=profile_id)
 
         coord._start_live_track()
 
-        assert coord._live_track_task is expected, brand
+        assert coord._live_track_task is expected, (brand, profile_id)
+
+
+def test_unverified_profiles_keep_the_cloud_position(overlay):
+    """An unverified ijai profile must not have its dot moved by 10/5 data."""
+    coord = Holder(overlay, profile_id="ijai.v17")
+    data = _payload()
+
+    coord._apply_local_track(data, TRAIL)
+
+    assert data.vector["vacuum"] == LIVE_POS
+    assert data.vector["path"] == CACHED_PATH
 
 
 def test_the_cached_dicts_are_never_mutated(overlay):

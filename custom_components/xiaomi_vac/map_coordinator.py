@@ -73,6 +73,10 @@ _LIVE_TRACK_INTERVAL = 2.0
 # ~15 poses, so the coordinator accumulates; past the cap the trail is decimated
 # (every other point dropped) instead of truncated, so a whole clean keeps its path.
 _LIVE_TRAIL_MAX_POINTS = 2000
+# Profiles whose 10/5 payload was verified live. Other ijai profiles declare the
+# same property id with an unverified format/unit (a centimetre payload would pass
+# the metre sanity check), so they stay on the cloud map until someone confirms.
+_LOCAL_TRAIL_PROFILES = frozenset({"ijai.v3"})
 _REFRESH_READY_ACTIVITIES = {"docked", "idle"}
 _POST_CLEAN_FETCH_DELAY = 60.0
 
@@ -437,7 +441,7 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         @param points: fresh 10/5 triples, read by the caller outside the loop;
             None means "no fresh read" — the last accumulated point is used.
         """
-        if self._device.profile.brand != "ijai":
+        if not self._local_trail_supported():
             return
         status = self._control.data
         activity = status.activity if status else None
@@ -480,10 +484,12 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
             self._apply_points(self.data, points)
             self.async_update_listeners()
 
+    def _local_trail_supported(self) -> bool:
+        """Whether this device's 10/5 payload is the verified ijai.v3 shape."""
+        return getattr(self._device.profile, "profile_id", None) in _LOCAL_TRAIL_PROFILES
+
     def _start_live_track(self) -> None:
-        # Only ijai.v3's 10/5 payload shape has been verified; other profiles
-        # expose the same id with unverified units, so leave them on the cloud map.
-        if self._device.profile.brand != "ijai":
+        if not self._local_trail_supported():
             return
         if self._live_track_task is None or self._live_track_task.done():
             self._live_track_task = self.hass.async_create_task(self._async_live_track())
@@ -1001,7 +1007,7 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
 
             # The robot's own live trail/position (local 10/5), read off-loop.
             track_points = None
-            if self._device.profile.brand == "ijai" and self._is_active():
+            if self._local_trail_supported() and self._is_active():
                 try:
                     track_points = await self.hass.async_add_executor_job(
                         self._device.current_path_points
