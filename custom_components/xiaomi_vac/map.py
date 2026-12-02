@@ -45,6 +45,12 @@ _DREAME_ENCKEY_PIID = 3
 _LOGGER = logging.getLogger(__name__)
 
 _IJAI_PADDING_RETRY_WAIT = 3.0
+# How many extra downloads to try for an ijai blob that failed to decrypt.
+# The robot rewrites its cloud upload while cleaning, so a fetch can catch a
+# half-written object; two retries covered every mid-clean fetch observed live.
+# A retry only happens when the re-download returns different bytes — a stable
+# blob that fails to decrypt (the post-clean case) is retried once, then dropped.
+_IJAI_BLOB_RETRIES = 2
 
 _RAW_ZLIB_MODELS = frozenset({"ijai.vacuum.v2"})
 # Dreame models whose rooms list is trimmed to the map trailer's cleanset.
@@ -614,15 +620,29 @@ class MapFetcher:
             _LOGGER.debug("Map download failed (slot %s)", slot)
             return None
 
-        retried = False
+        retried = 0
+        prev_raw = None
         while True:
             try:
                 unpacked = self._unpack(raw)
                 break
             except Exception as ex:  # noqa: BLE001
-                if not retried and self._brand == "ijai" and "Padding is incorrect" in str(ex):
-                    retried = True
-                    _LOGGER.debug("Map at slot %s failed padding; downloading it once more", slot)
+                # While cleaning, the robot rewrites the upload continuously, so a
+                # fetch can land mid-write and fail at unpad/zlib/hex instead of
+                # just at padding. Retry whether or not the message says padding —
+                # but stop once the cloud serves the same bytes again: a blob that
+                # is stable and still fails will never decrypt (post-clean case).
+                if (
+                    self._brand == "ijai"
+                    and retried < _IJAI_BLOB_RETRIES
+                    and raw != prev_raw
+                ):
+                    retried += 1
+                    prev_raw = raw
+                    _LOGGER.debug(
+                        "Map at slot %s unreadable (%s); re-downloading, attempt %d/%d",
+                        slot, type(ex).__name__, retried, _IJAI_BLOB_RETRIES,
+                    )
                     time.sleep(_IJAI_PADDING_RETRY_WAIT)
                     raw = self._cloud.download(url)
                     attempt.blob_bytes = len(raw) if raw else 0

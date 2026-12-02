@@ -5,6 +5,7 @@ import re
 
 import json
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -14,6 +15,43 @@ from .spec.registry import card_baseline_gaps, get_profile
 from .spec.types import CoreCapability, MapCapability, ModelProfile, consumable_life_props
 
 _LOGGER = logging.getLogger(__name__)
+
+# Points per record in siid 10 / piid 5: x, y, angle, flag.
+_LIVE_PATH_STRIDE = 4
+
+
+def parse_live_path(raw) -> list[tuple[float, float, float]] | None:
+    """Parse siid 10 / piid 5 into (x, y, angle) metres/degrees, or None when idle.
+
+    Payloads seen live: ``[<epoch>]`` while docked (a timestamp, not a point) and
+    ``[<marker>, x, y, angle, flag, x, y, angle, flag, ...]`` while cleaning. The
+    leading element of the cleaning payload is a record marker, not part of a
+    coordinate triple, so it is dropped before walking the stride. Record angles
+    are radians (live values spread over ±π); the card expects degrees.
+
+    @param raw: the property value, already decoded by python-miio.
+    @returns: ordered (x, y, angle) triples, or None when no path is streaming.
+    """
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None
+    if not isinstance(raw, (list, tuple)) or len(raw) < 1 + _LIVE_PATH_STRIDE:
+        return None
+    body = list(raw)[1:]
+    points = []
+    for i in range(0, len(body) - _LIVE_PATH_STRIDE + 1, _LIVE_PATH_STRIDE):
+        try:
+            x, y, angle = float(body[i]), float(body[i + 1]), float(body[i + 2])
+        except (TypeError, ValueError):
+            return None
+        # A bare timestamp list yields garbage coordinates at this scale; the
+        # vacuum cannot be tens of thousands of metres from the map origin.
+        if abs(x) > 1000 or abs(y) > 1000:
+            return None
+        points.append((x, y, math.degrees(angle)))
+    return points or None
 
 
 class DeviceCommunicationError(Exception):
@@ -569,6 +607,27 @@ class IjaiVacuumDevice:
         if uid is None:
             _LOGGER.debug("owner uid: siid 7/piid 45 value carried no ';<uid>' part")
         return uid
+
+    def current_path_points(self) -> list[tuple[float, float, float]] | None:
+        """Read the live cleaning path (siid 10 / piid 5) as (x, y, angle) metres/degrees.
+
+        The robot only streams real coordinates while it is cleaning; docked it
+        returns a one-element ``[<epoch>]`` marker instead, which this treats as
+        "no path" rather than as a point. Coordinates in the payload are already
+        in metres — the same units the map's calibration points use — so no
+        conversion is needed; the angle is converted to degrees by the parser.
+
+        @returns: ordered (x, y, angle) triples, or None when none available.
+        """
+        prop = getattr(self.profile.map, "current_path", None)
+        if prop is None:
+            return None
+        try:
+            raw = self._dev.get_property_by(prop.siid, prop.piid)[0].get("value")
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("live path: siid %s/%s read failed: %s", prop.siid, prop.piid, err)
+            return None
+        return parse_live_path(raw)
 
     def get_wifi_sn(self, user_id: str | None = None) -> str | None:
         """Serial used to seed the map AES key (siid 1, piid 5 on 2022+ models)."""

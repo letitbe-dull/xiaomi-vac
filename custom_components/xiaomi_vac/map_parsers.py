@@ -256,6 +256,21 @@ def ijai_model_key_unpack(raw: bytes, model: str, device_id: str) -> bytes | str
     return text
 
 
+def ijai_device_id_candidates(device_id: str) -> list[str]:
+    """Cloud device id first, then the small indices some ijai models use instead.
+
+    On v3/v17/v18 the key's device id is sometimes a single-digit index rather
+    than the cloud did, and the robot switches between them (upstream #51,
+    better-xiaomi-cloud-map-extractor vacuum_ijai.py:37-40,294). Verified live
+    on ijai.vacuum.v3: an upload made mid-clean only decrypted with "0".
+
+    @param device_id: the cloud device id from the config entry.
+    @returns: candidate device ids, cloud did first.
+    """
+    cloud = str(device_id)
+    return [cloud] + [str(i) for i in range(10) if str(i) != cloud]
+
+
 def ijai_unpack_any_key(raw: bytes, **kw) -> tuple[bytes | str, str]:
     """Decrypt an ijai blob trying the likely key type first, then the other, then the model key.
 
@@ -265,11 +280,14 @@ def ijai_unpack_any_key(raw: bytes, **kw) -> tuple[bytes | str, str]:
     """
     first = ijai_hex_key_first(kw["model"])
     errors = []
-    for hex_key in (first, not first):
-        try:
-            return ijai_decrypt(raw, hex_key=hex_key, **kw), ("hex" if hex_key else "text")
-        except Exception as ex:  # noqa: BLE001
-            errors.append(ex)
+    for candidate in ijai_device_id_candidates(kw["device_id"]):
+        attempt_kw = {**kw, "device_id": candidate}
+        for hex_key in (first, not first):
+            try:
+                return (ijai_decrypt(raw, hex_key=hex_key, **attempt_kw),
+                        ("hex" if hex_key else "text"))
+            except Exception as ex:  # noqa: BLE001
+                errors.append(ex)
     model = kw["model"]
     if model.startswith("xiaomi.") and len(model[-16:]) == 16:
         try:

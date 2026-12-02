@@ -38,7 +38,10 @@ def _rle(grid: bytes) -> list[int]:
 
 def _pt(p: Any, to_m: Callable[[Any], Any] = lambda v: v) -> dict[str, float]:
     d = {"x": to_m(p.x), "y": to_m(p.y)}
-    a = getattr(p, "phi", None)
+    # vacuum_map_parser_base's Point carries the heading as `a` (degrees). Reading
+    # a non-existent `phi` instead dropped it, so the card drew the vacuum marker's
+    # direction tick without rotation — the robot always looked east.
+    a = getattr(p, "a", None)
     if a is not None:
         d["a"] = a  # heading in degrees -- never a length, never scaled
     return d

@@ -119,6 +119,19 @@ def test_vector_map_ijai_has_grid():
     assert out["rooms"][0]["name"] == "Kitchen"
 
 
+def test_vector_map_keeps_the_heading_of_points():
+    """`Point` carries the heading as `a` (degrees); the card rotates by it.
+
+    Missing it drew the dot's direction tick on every map without rotation.
+    """
+    md = _fake_md()
+    md.vacuum_position = SimpleNamespace(x=1.0, y=2.0, a=128.5)
+
+    out = map_vector.vector_map(md, b"", ijai_grid=False)
+
+    assert out["vacuum"] == {"x": 1.0, "y": 2.0, "a": 128.5}
+
+
 def _fake_md_mm():
     """MapData as `vacuum_map_parser_xiaomi` reports it: every length in mm.
 
