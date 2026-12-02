@@ -69,6 +69,10 @@ _LIVE_FAST_MIN_INTERVAL = 1.0
 _MAP_REFRESH_POLL_SECONDS = 3.0
 # Local trail/position poll while cleaning; ~100ms read, so 2s keeps the dot live.
 _LIVE_TRACK_INTERVAL = 2.0
+# Cap on the accumulated live trail. The robot's 10/5 window holds only the last
+# ~15 poses, so the coordinator accumulates; past the cap the trail is decimated
+# (every other point dropped) instead of truncated, so a whole clean keeps its path.
+_LIVE_TRAIL_MAX_POINTS = 2000
 _REFRESH_READY_ACTIVITIES = {"docked", "idle"}
 _POST_CLEAN_FETCH_DELAY = 60.0
 
@@ -164,6 +168,8 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         self._live_track_task: asyncio.Task | None = None
         self._was_active = self._is_active()
         self._cancel_post_clean: CALLBACK_TYPE | None = None
+        # Accumulated ijai cleaning trail (metres, degrees), fed by the local 10/5 window.
+        self._live_trail: list[tuple[float, float, float]] = []
         # What the most recent cycle did; replaced at the start of every cycle.
         self.last_cycle: MapCycleRecord | None = None
         entry.async_on_unload(control.async_add_listener(self._on_control_update))
@@ -379,15 +385,47 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
             attrs["vacuum_position"] = pos
             data.attributes = attrs
 
+    def _merge_trail(self, points) -> None:
+        """Append the fresh end of a 10/5 window to the accumulated trail.
+
+        The robot only returns its last ~15 poses, so consecutive polls overlap
+        heavily; find the last known point inside the window and append only
+        what follows it. Coordinates are floats, so match within 1 mm.
+        """
+        trail = self._live_trail
+        idx = None
+        if trail:
+            last_x, last_y = trail[-1][:2]
+            for i in range(len(points) - 1, -1, -1):
+                if (abs(points[i][0] - last_x) < 1e-3
+                        and abs(points[i][1] - last_y) < 1e-3):
+                    idx = i
+                    break
+        trail.extend(points if idx is None else points[idx + 1:])
+        if len(trail) > _LIVE_TRAIL_MAX_POINTS:
+            # Decimate rather than truncate: an hour-long clean must keep its
+            # start. Keep the newest point so the next window still stitches on.
+            newest = trail[-1]
+            trail[:] = trail[::2]
+            if trail[-1] != newest:
+                trail.append(newest)
+
     def _apply_points(self, data: MapResult, points) -> None:
-        """Overlay a live trail + move the dot to its last point (ijai only)."""
-        vector = dict(data.vector or {})
-        vector["path"] = [[x, y] for x, y, _a in points]
-        data.vector = vector
-        x, y, a = points[-1]
+        """Overlay the accumulated live trail + move the dot to its last point."""
+        self._merge_trail(points)
+        path = [[x, y] for x, y, _a in self._live_trail]
+        if isinstance(data.vector, dict):
+            vector = dict(data.vector)
+            vector["path"] = path
+            data.vector = vector
+        # The card reads the active map entry from the endpoint's `maps` list.
+        for entry in data.maps or []:
+            if isinstance(entry, dict) and entry.get("active"):
+                entry["path"] = path
+        x, y, a = self._live_trail[-1]
         self._set_position(data, x, y, a)
 
-    def _apply_local_track(self, data: MapResult) -> None:
+    def _apply_local_track(self, data: MapResult, points=None) -> None:
         """Keep the served map's dot and trail in sync with the robot, locally.
 
         The cloud slot only carries the position/path as of its last upload and
@@ -396,17 +434,16 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         is the current position; once docked the charger pose is exact.
 
         @param data: the payload about to be served or pushed to listeners.
+        @param points: fresh 10/5 triples, read by the caller outside the loop;
+            None means "no fresh read" — the last accumulated point is used.
         """
         if self._device.profile.brand != "ijai":
             return
         status = self._control.data
-        docked = bool(status and status.activity in _REFRESH_READY_ACTIVITIES)
-        points = None
-        try:
-            points = self._device.current_path_points()
-        except Exception:  # noqa: BLE001
-            _LOGGER.debug("local track read failed", exc_info=True)
-        if docked:
+        activity = status.activity if status else None
+        if activity == "docked":
+            # Docked ends the run: the next clean starts from here with a new trail.
+            self._live_trail = []
             charger = (data.attributes or {}).get("charger")
             if isinstance(charger, dict):
                 self._set_position(
@@ -414,12 +451,12 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
                     float(charger.get("a", 0)),
                 )
             return
-        if not points:
-            return
-        if self._is_active():
+        if points:
             self._apply_points(data, points)
-        else:
-            x, y, a = points[-1]
+        elif self._live_trail:
+            # No fresh read (transient failure, or the poll is between ticks):
+            # the last live point still beats the older cloud pose.
+            x, y, a = self._live_trail[-1]
             self._set_position(data, x, y, a)
 
     async def _async_live_track(self) -> None:
@@ -428,25 +465,26 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         The cloud map cycle only runs every MAP_SCAN_INTERVAL, which made the
         dot lag by half a minute. The local read costs ~100ms, so poll it here.
         """
-        try:
-            while True:
-                await asyncio.sleep(_LIVE_TRACK_INTERVAL)
-                if self.data is None or not self._is_active():
-                    continue
-                try:
-                    points = await self.hass.async_add_executor_job(
-                        self._device.current_path_points
-                    )
-                except Exception:  # noqa: BLE001
-                    continue
-                if not points:
-                    continue
-                self._apply_points(self.data, points)
-                self.async_update_listeners()
-        except asyncio.CancelledError:
-            raise
+        while True:
+            await asyncio.sleep(_LIVE_TRACK_INTERVAL)
+            if self.data is None or not self._is_active():
+                continue
+            try:
+                points = await self.hass.async_add_executor_job(
+                    self._device.current_path_points
+                )
+            except Exception:  # noqa: BLE001
+                continue
+            if not points:
+                continue
+            self._apply_points(self.data, points)
+            self.async_update_listeners()
 
     def _start_live_track(self) -> None:
+        # Only ijai.v3's 10/5 payload shape has been verified; other profiles
+        # expose the same id with unverified units, so leave them on the cloud map.
+        if self._device.profile.brand != "ijai":
+            return
         if self._live_track_task is None or self._live_track_task.done():
             self._live_track_task = self.hass.async_create_task(self._async_live_track())
 
@@ -808,6 +846,7 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
 
     def _serve(
         self, cache: MapCache, active_id: int | None, maps_meta: list[dict],
+        points=None,
     ) -> MapResult | None:
         """Build the result to serve from whatever the cache now holds for
         `active_id` (a live decode this cycle was already upserted before this
@@ -842,7 +881,7 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         # (header) one — P-frames move it between full decodes.
         self._stamp_live_vacuum(served)
         # And the robot's own live trail/position while it cleans (local reads).
-        self._apply_local_track(served)
+        self._apply_local_track(served, points)
         return served
 
     async def _async_update_data(self) -> MapResult:
@@ -960,7 +999,17 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
                 # 46 -> 45, and used to file identical floors under each).
                 await cache.async_prune({active_id})
 
-            result = self._serve(cache, active_id, maps_meta)
+            # The robot's own live trail/position (local 10/5), read off-loop.
+            track_points = None
+            if self._device.profile.brand == "ijai" and self._is_active():
+                try:
+                    track_points = await self.hass.async_add_executor_job(
+                        self._device.current_path_points
+                    )
+                except Exception:  # noqa: BLE001
+                    _LOGGER.debug("local track read failed", exc_info=True)
+
+            result = self._serve(cache, active_id, maps_meta, track_points)
             self.last_cycle.set_served(decoded=bool(decoded), have_result=result is not None)
             if result is None:
                 # Nothing live AND nothing cached for this map id yet. This is

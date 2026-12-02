@@ -5,6 +5,7 @@ import re
 
 import json
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -20,12 +21,13 @@ _LIVE_PATH_STRIDE = 4
 
 
 def parse_live_path(raw) -> list[tuple[float, float, float]] | None:
-    """Parse siid 10 / piid 5 into (x, y, angle) metres, or None when not streaming.
+    """Parse siid 10 / piid 5 into (x, y, angle) metres/degrees, or None when idle.
 
     Payloads seen live: ``[<epoch>]`` while docked (a timestamp, not a point) and
     ``[<marker>, x, y, angle, flag, x, y, angle, flag, ...]`` while cleaning. The
     leading element of the cleaning payload is a record marker, not part of a
-    coordinate triple, so it is dropped before walking the stride.
+    coordinate triple, so it is dropped before walking the stride. Record angles
+    are radians (live values spread over ±π); the card expects degrees.
 
     @param raw: the property value, already decoded by python-miio.
     @returns: ordered (x, y, angle) triples, or None when no path is streaming.
@@ -48,7 +50,7 @@ def parse_live_path(raw) -> list[tuple[float, float, float]] | None:
         # vacuum cannot be tens of thousands of metres from the map origin.
         if abs(x) > 1000 or abs(y) > 1000:
             return None
-        points.append((x, y, angle))
+        points.append((x, y, math.degrees(angle)))
     return points or None
 
 
@@ -607,13 +609,13 @@ class IjaiVacuumDevice:
         return uid
 
     def current_path_points(self) -> list[tuple[float, float, float]] | None:
-        """Read the live cleaning path (siid 10 / piid 5) as (x, y) metres.
+        """Read the live cleaning path (siid 10 / piid 5) as (x, y, angle) metres/degrees.
 
         The robot only streams real coordinates while it is cleaning; docked it
         returns a one-element ``[<epoch>]`` marker instead, which this treats as
         "no path" rather than as a point. Coordinates in the payload are already
         in metres — the same units the map's calibration points use — so no
-        conversion is needed.
+        conversion is needed; the angle is converted to degrees by the parser.
 
         @returns: ordered (x, y, angle) triples, or None when none available.
         """

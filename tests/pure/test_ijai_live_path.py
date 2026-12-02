@@ -34,16 +34,21 @@ def test_no_path_when_the_robot_is_not_streaming(monkeypatch, raw):
     assert device_mod.parse_live_path(raw) is None
 
 
-def test_cleaning_payload_becomes_metre_triples(monkeypatch):
+def test_cleaning_payload_becomes_metre_degree_triples(monkeypatch):
+    """Record angles are radians on the wire; the card rotates by degrees."""
+    import math
+
     device_mod = _load(monkeypatch)
 
     points = device_mod.parse_live_path(CLEANING)
 
     assert points == [
-        (0.860907, 0.628927, -1.183098),
-        (0.823147, 0.650988, -1.712117),
-        (0.804974, 0.534973, -1.835612),
+        (0.860907, 0.628927, math.degrees(-1.183098)),
+        (0.823147, 0.650988, math.degrees(-1.712117)),
+        (0.804974, 0.534973, math.degrees(-1.835612)),
     ]
+    # A heading of ~1 rad must not reach the card as ~1 degree.
+    assert abs(points[0][2]) > 45
 
 
 def test_accepts_an_already_decoded_list(monkeypatch):
