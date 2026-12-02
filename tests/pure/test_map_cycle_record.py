@@ -381,17 +381,26 @@ class SequencedCloud(FakeCloud):
     def __init__(self, blobs):
         super().__init__()
         self._blobs = list(blobs)
-        self.exhausted = False
 
     def download(self, url):
         self.calls.append(("download", url))
         if not self._blobs:
-            # Fail like a real cloud that keeps serving the same bad object
-            # instead of raising IndexError out of the retry loop.
-            self.exhausted = True
+            # A real cloud keeps serving the same bad object rather than raising.
             return self._last
         self._last = self._blobs.pop(0)
         return self._last
+
+
+def _bad_blob_variants(kw, count):
+    """Distinct blobs that all fail password-based decryption (different bytes)."""
+    import vacuum_map_parser_ijai.RobotMap_pb2 as RobotMap
+
+    rm = RobotMap.RobotMap()
+    rm.mapHead.sizeX = 2
+    rm.mapHead.sizeY = 2
+    rm.mapData.mapData = bytes(4)
+    good = _encrypt_ijai(rm.SerializeToString(), hex_key=True, **kw)
+    return [good[:-16] + bytes([i + 1]) * 16 for i in range(count)]
 
 
 @pytest.mark.parametrize(
@@ -405,7 +414,8 @@ def test_ijai_undecryptable_slot_is_redownloaded_a_bounded_number_of_times(
 
     Upstream retried once and only on "Padding is incorrect"; a mid-write blob can
     instead fail at zlib or hex, so the retry is now bounded by
-    ``_IJAI_BLOB_RETRIES`` and fires on any decrypt failure.
+    ``_IJAI_BLOB_RETRIES`` and fires on any decrypt failure. Each retry must
+    return *new* bytes — a stable bad blob is not retried (see the test below).
     """
     import time
 
@@ -420,10 +430,9 @@ def test_ijai_undecryptable_slot_is_redownloaded_a_bounded_number_of_times(
     rm.mapData.mapData = bytes(4)
     kw = _ijai_fetcher(FakeCloud())._unpack_kw
     good = _encrypt_ijai(rm.SerializeToString(), hex_key=True, **kw)
-    caught_mid_write = good[:-16] + b"\x00" * 16
 
-    # One first fetch plus one blob per allowed retry.
-    blobs = [caught_mid_write] * (1 + _IJAI_BLOB_RETRIES)
+    # One first fetch plus one blob per allowed retry, all different bad bytes.
+    blobs = _bad_blob_variants(kw, 1 + _IJAI_BLOB_RETRIES)
     if good_attempt is not None:
         blobs[good_attempt] = good
     cloud = SequencedCloud(blobs)
@@ -440,6 +449,30 @@ def test_ijai_undecryptable_slot_is_redownloaded_a_bounded_number_of_times(
         assert downloads == 1 + _IJAI_BLOB_RETRIES
     else:
         assert downloads == good_attempt + 1
+
+
+def test_ijai_stable_undecryptable_blob_is_not_redownloaded(monkeypatch):
+    """Post-clean the slot is stable but no key fits: one re-fetch, then give up.
+
+    Retrying a byte-identical blob can never succeed, and each retry costs a
+    cloud round-trip plus the retry delay, every map cycle.
+    """
+    import time
+
+    from xvac.map import _IJAI_BLOB_RETRIES
+
+    assert _IJAI_BLOB_RETRIES >= 1, "test assumes retries are enabled"
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    kw = _ijai_fetcher(FakeCloud())._unpack_kw
+    bad = _bad_blob_variants(kw, 1)[0]
+    cloud = SequencedCloud([bad])  # same bytes for every download
+    f = _ijai_fetcher(cloud)
+
+    result = f.fetch("0")
+
+    assert result is None
+    assert f.last_attempt.outcome == "undecryptable"
+    assert [c[0] for c in cloud.calls].count("download") == 2
 
 
 # --- ijai model-derived key (#69, #4) --------------------------------------
