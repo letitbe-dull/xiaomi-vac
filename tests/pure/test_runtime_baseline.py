@@ -31,6 +31,7 @@ def test_is_supported_matches_card_baseline_for_registry():
         ("viomi.vacuum.v45", True),
         ("dreame.vacuum.r2235a", False),
         ("roidmi.vacuum.r1b", False),
+        ("roidmi.vacuum.v66", True),
         ("roborock.vacuum.a01", False),
     ],
 )

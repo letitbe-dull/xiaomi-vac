@@ -39,6 +39,7 @@ async def async_setup_entry(
 # (E1/E3/E8) and diverge from the xiaomi brand default at 0-100 — checked
 # first. xiaomi.c107 is hardware-confirmed at 0-100 (issue #18).
 _VOLUME_MAX_BY_PROFILE_ID = {
+    "roidmi.v66": 100,  # speaker.volume 1-100 (roidmi-v66:4)
     "xiaomi.c107": 100,
     "xiaomi.ov21gl": 100,
     "xiaomi.ov31gl": 100,

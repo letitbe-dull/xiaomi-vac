@@ -4,7 +4,7 @@ This list is generated from the integration code, using models where
 `custom_components/xiaomi_vac/spec/registry.py:is_supported(model)` returns
 `True`.
 
-Total supported models: 87
+Total supported models: 88
 
 ## Dreame
 
@@ -58,6 +58,10 @@ Total supported models: 87
 - `ijai.vacuum.v17`
 - `ijai.vacuum.v18`
 - `ijai.vacuum.v19`
+
+## Roidmi
+
+- `roidmi.vacuum.v66` (Roidmi EVE Plus; spec-mapped, not hardware-verified)
 
 ## Viomi
 

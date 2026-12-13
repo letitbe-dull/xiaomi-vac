@@ -123,14 +123,14 @@ def test_registry_counts_match_card_baseline() -> None:
     rejected = [model for model in MODEL_PROFILES if not is_supported(model)]
 
     assert len(MODEL_PROFILES) == 101
-    assert len(supported) == 87
-    assert len(rejected) == 14
+    assert len(supported) == 88
+    assert len(rejected) == 13
 
 
 def test_distinct_core_count_matches_promoted_profiles() -> None:
     cores = {repr(profile.core) for profile in MODEL_PROFILES.values() if profile.core}
 
-    assert len(cores) == 28
+    assert len(cores) == 29
 
 
 def test_registered_profiles_include_spec_notes() -> None:
@@ -145,7 +145,7 @@ def test_registered_profiles_include_spec_notes() -> None:
 
 @pytest.mark.parametrize(("model", "profile"), sorted(MODEL_PROFILES.items()))
 def test_core_policy_for_registered_models(model: str, profile) -> None:
-    if model.startswith("roidmi."):
+    if model.startswith("roidmi.") and model != "roidmi.vacuum.v66":
         assert profile.core is None
         assert card_baseline_gaps(profile) == ("core",)
         assert is_supported(model) is False
