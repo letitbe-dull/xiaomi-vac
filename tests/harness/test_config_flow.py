@@ -709,6 +709,34 @@ async def test_cloud_wrong_password_reshows_form(hass: HomeAssistant) -> None:
     assert result["errors"] == {"base": "invalid_auth"}
 
 
+def _code_not_sent(self):
+    self.login_error = "too many verification requests; wait a few hours, then try again"
+    self.login_code = 70022
+    return "code_not_sent"
+
+
+async def test_cloud_code_not_sent_aborts_with_reason(hass: HomeAssistant) -> None:
+    """A refused 2FA email aborts with Xiaomi's reason instead of a silent wait."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "credentials"}
+    )
+    with patch(
+        "custom_components.xiaomi_vac.config_flow.XiaomiCloud.begin_login",
+        autospec=True,
+        side_effect=_code_not_sent,
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_USERNAME: "user@example.com", CONF_PASSWORD: "secret"},
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "code_not_sent"
+    assert "too many" in result["description_placeholders"]["reason"]
+
+
 async def test_reauth_wrong_password_reshows_form(hass: HomeAssistant) -> None:
     entry = MockConfigEntry(
         domain=DOMAIN,

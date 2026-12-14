@@ -311,7 +311,8 @@ class XiaomiCloud:
                 cap, headers={"User-Agent": self._agent}, timeout=10).content
             return "captcha"
         if j.get("notificationUrl"):
-            self._start_email_2fa(j["notificationUrl"])
+            if not self._start_email_2fa(j["notificationUrl"]):
+                return "code_not_sent"
             return "2fa"
         self.login_error = str(j.get("desc") or "")
         self.login_code = j.get("code")
@@ -331,7 +332,7 @@ class XiaomiCloud:
         for _ in range(6):
             if state == "ok":
                 return True
-            if state == "fail":
+            if state in ("fail", "code_not_sent"):
                 return False
             if state == "captcha":
                 if not captcha_cb:
@@ -350,7 +351,12 @@ class XiaomiCloud:
         )
         return _to_json(r.text)
 
-    def _start_email_2fa(self, notification_url: str) -> None:
+    def _start_email_2fa(self, notification_url: str) -> bool:
+        """Ask Xiaomi to email a 2FA code; False when Xiaomi refused to send it.
+
+        On refusal login_code / login_error carry Xiaomi's reason (e.g. 70022,
+        too many requests) so the flow can show it instead of a silent wait.
+        """
         h = {"User-Agent": self._agent, "Content-Type": "application/x-www-form-urlencoded"}
         self._s.get(notification_url, headers=h, timeout=10)
         self._2fa_ctx = parse_qs(urlparse(notification_url).query)["context"][0]
@@ -359,7 +365,7 @@ class XiaomiCloud:
             params={"sid": "xiaomiio", "context": self._2fa_ctx, "_locale": "en_US"},
             headers=h, timeout=10,
         )
-        self._s.post(
+        r = self._s.post(
             "https://account.xiaomi.com/identity/auth/sendEmailTicket",
             params={"_dc": str(int(time.time() * 1000)), "sid": "xiaomiio",
                     "context": self._2fa_ctx, "mask": "0", "_locale": "en_US"},
@@ -367,6 +373,33 @@ class XiaomiCloud:
                   "ick": self._s.cookies.get("ick", "")},
             headers=h, timeout=10,
         )
+        return self._check_ticket_reply(r)
+
+    def _check_ticket_reply(self, r) -> bool:
+        """Read the sendEmailTicket reply. Unreadable replies count as sent,
+        which keeps the previous behaviour for shapes we have not seen."""
+        try:
+            j = _to_json(r.text)
+        except (ValueError, AttributeError, TypeError):
+            _LOGGER.debug("sendEmailTicket reply was not JSON (HTTP %s)",
+                          getattr(r, "status_code", "?"))
+            return True
+        if not isinstance(j, dict):
+            return True
+        code = j.get("code")
+        if code in (0, None):
+            return True
+        self.login_code = code
+        self.login_error = (
+            _TICKET_ERRORS.get(code)
+            or str(j.get("desc") or j.get("tips") or "")
+            or f"code {code}"
+        )
+        _LOGGER.error(
+            "Xiaomi refused to send the verification email: %s (code %s, reply %s)",
+            self.login_error, code, j,
+        )
+        return False
 
     def _any_domain_cookie(self, name: str) -> str | None:
         """Find a cookie by name regardless of which domain set it."""
@@ -581,6 +614,13 @@ def _agent() -> str:
     aid = "".join(chr(random.randint(65, 69)) for _ in range(13))
     rt = "".join(chr(random.randint(97, 122)) for _ in range(18))
     return f"{rt}-{aid} APP/com.xiaomi.mihome APPV/10.5.201"
+
+
+# Known sendEmailTicket refusals, in plain words for the flow's abort text.
+_TICKET_ERRORS = {
+    70022: "too many verification requests; wait a few hours, then try again",
+    87001: "Xiaomi wants a captcha first; sign in once at account.xiaomi.com, then try again",
+}
 
 
 def _to_json(text: str) -> dict:

@@ -108,6 +108,7 @@
       "reconfigure_reauth_required": "Your Xiaomi sign-in has expired and couldn't renew on its own. Reauthenticate this integration, then try again. Nothing was changed.",
       "reconfigure_local_only": "This vacuum was added with an IP address and token only, so there's no Xiaomi account to refresh from. Nothing was changed.",
       "login_failed": "Xiaomi cloud sign-in failed ({reason}). Check your email and password, then try again.",
+      "code_not_sent": "Xiaomi didn't send a verification code ({reason}). Wait a while before asking for a new code, then start the setup again.",
       "no_server_response": "Couldn't reach any Xiaomi server. Check your internet connection, then try again in a few minutes.",
       "no_devices": "No supported vacuums on this account.",
       "unsupported_model": "Found {model}, which isn't supported yet. Open a model request on the integration's GitHub page and include that model name."
