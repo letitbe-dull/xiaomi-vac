@@ -171,6 +171,113 @@ def test_vacuum_locate_absent_when_neither_locate_nor_alarm() -> None:
     assert not (vac.supported_features & VacuumEntityFeature.LOCATE)
 
 
+def test_vacuum_clean_area_feature_gating() -> None:
+    clean_area = getattr(VacuumEntityFeature, "CLEAN_AREA", VacuumEntityFeature(0))
+    if not clean_area:
+        pytest.skip("Home Assistant version does not define VacuumEntityFeature.CLEAN_AREA")
+
+    coord = _make_coordinator()
+    entry = _make_entry()
+    entry.runtime_data.map = MagicMock()
+    vac = XiaomiVacuum(coord, entry)
+    assert vac.supported_features & clean_area
+
+    # Disabled when device profile lacks room_clean
+    coord.device.profile.room_clean = None
+    vac_no_room_clean = XiaomiVacuum(coord, entry)
+    assert not (vac_no_room_clean.supported_features & clean_area)
+
+    # Disabled when entry has no map coordinator (local-only setup)
+    coord.device.profile.room_clean = MagicMock()
+    entry.runtime_data.map = None
+    vac_no_map = XiaomiVacuum(coord, entry)
+    assert not (vac_no_map.supported_features & clean_area)
+
+
+async def test_vacuum_async_get_segments_uses_active_map_and_native_id() -> None:
+    try:
+        from homeassistant.components.vacuum import Segment
+    except ImportError:
+        pytest.skip("Home Assistant version does not define Segment")
+
+    coord = _make_coordinator()
+    entry = _make_entry()
+    map_coord = MagicMock()
+    map_coord.data = SimpleNamespace(
+        maps=[
+            {
+                "map_id": 1,
+                "map_name": "Apartment",
+                "active": True,
+                "rooms": [
+                    {"id": 10, "name": "Kitchen"},
+                    {"id": 11, "native_id": 21, "name": "Hallway"},
+                    {"id": 12, "name": ""},
+                    {"id": 10, "name": "Duplicate Kitchen"},
+                ],
+            },
+            {
+                "map_id": 2,
+                "map_name": "Cottage",
+                "active": False,
+                "rooms": [{"id": 10, "name": "Other Floor"}],
+            },
+        ],
+        vector={},
+        attributes={},
+    )
+    entry.runtime_data.map = map_coord
+    vac = XiaomiVacuum(coord, entry)
+
+    segments = await vac.async_get_segments()
+    map_coord.ensure_fresh.assert_called_once()
+    assert segments == [
+        Segment(id="10", name="Kitchen", group="Apartment"),
+        Segment(id="21", name="Hallway", group="Apartment"),
+        Segment(id="12", name="Room 12", group="Apartment"),
+    ]
+
+
+async def test_vacuum_async_get_segments_falls_back_to_attributes_and_handles_empty() -> None:
+    try:
+        from homeassistant.components.vacuum import Segment
+    except ImportError:
+        pytest.skip("Home Assistant version does not define Segment")
+
+    coord = _make_coordinator()
+    entry = _make_entry()
+    map_coord = MagicMock()
+    map_coord.data = None
+    entry.runtime_data.map = map_coord
+    vac = XiaomiVacuum(coord, entry)
+    assert await vac.async_get_segments() == []
+
+    map_coord.data = SimpleNamespace(
+        maps=[],
+        vector={},
+        attributes={"rooms": [{"id": 17, "name": "Living Room"}]},
+    )
+    assert await vac.async_get_segments() == [
+        Segment(id="17", name="Living Room", group=None)
+    ]
+
+
+async def test_vacuum_async_clean_segments_delegates_and_validates() -> None:
+    coord = _make_coordinator()
+    entry = _make_entry()
+    vac = XiaomiVacuum(coord, entry)
+    vac.async_clean_segment = AsyncMock()
+
+    await vac.async_clean_segments(["10", "17"])
+    vac.async_clean_segment.assert_awaited_once_with([10, 17])
+
+    with pytest.raises(HomeAssistantError):
+        await vac.async_clean_segments(["not-an-int"])
+
+    with pytest.raises(HomeAssistantError):
+        await vac.async_clean_segments([])
+
+
 # ---------------------------------------------------------------------------
 # Select entity conditional creation
 # ---------------------------------------------------------------------------
