@@ -561,3 +561,16 @@ def test_roidmi_v66_back_clean_freq_params_for_cloud_route(monkeypatch):
     action, params = device.back_clean_freq_params("9_min")
 
     assert (action.siid, action.aiid, params) == (17, 3, [9])
+
+
+def test_roidmi_v66_spin_dry_mode_read_and_params(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+    FakeMiotDevice.property_values = {(2, 1): 6, (17, 11): 1}
+
+    status = device.status()
+    assert status.spin_dry_mode == 1
+    assert status.spin_dry_mode_raw == 1
+
+    action, params = device.spin_dry_mode_params("dry")
+    assert (action.siid, action.aiid, params) == (17, 4, [1])

@@ -92,6 +92,8 @@ class VacuumStatus:
     sensor_life: int | None = None
     dust_collection_frequency: int | None = None
     back_clean_freq: int | None = None
+    spin_dry_mode: int | None = None
+    spin_dry_mode_raw: object = None
 
 
 class IjaiVacuumDevice:
@@ -210,6 +212,7 @@ class IjaiVacuumDevice:
             base.auto_mop_dry if base is not None else None,
             base.dust_collection_frequency if base is not None else None,
             base.back_clean_freq if base is not None else None,
+            base.spin_dry_mode if base is not None else None,
         ) if p is not None]
         vals = self._batch_get(poll)
         _raw = vals.get(c.status)
@@ -263,6 +266,8 @@ class IjaiVacuumDevice:
             dust_collection_frequency=(
                 _as_int(vals.get(base.dust_collection_frequency)) if base else None
             ),
+            spin_dry_mode=_as_int(vals.get(base.spin_dry_mode)) if base else None,
+            spin_dry_mode_raw=vals.get(base.spin_dry_mode) if base else None,
             back_clean_freq=self._back_clean_minutes(
                 _as_int(vals.get(base.back_clean_freq)) if base else None
             ),
@@ -361,6 +366,17 @@ class IjaiVacuumDevice:
         # answers -9999 "user ack timeout" (seen on hardware 2026-12-14), so
         # the select prefers the cloud route and uses this only as fallback.
         action, params = self.back_clean_freq_params(option)
+        self._action(action, params)
+
+    def spin_dry_mode_params(self, option: str) -> tuple[object, list]:
+        """Action + params that set the mop water volume to ``option``."""
+        base = self.profile.base_station
+        if base is None or base.set_spin_dry_mode is None:
+            raise ValueError(f"{self.model} does not support mop water volume")
+        return base.set_spin_dry_mode, [base.spin_dry_modes[option]]
+
+    def set_spin_dry_mode(self, option: str) -> None:
+        action, params = self.spin_dry_mode_params(option)
         self._action(action, params)
 
     def reset_consumable(self, key: str) -> None:

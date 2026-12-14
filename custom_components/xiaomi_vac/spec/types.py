@@ -177,6 +177,12 @@ class BaseStationCapability:
     back_clean_freq: Prop | None = None
     set_back_clean_freq: Action | None = None
     back_clean_freqs: dict[str, int] = field(default_factory=dict)
+    # Mop water volume the dock leaves after washing (roidmi basestation
+    # spin-dry-mode, app "Mop water volume": Dry / Standard): read-only
+    # prop, written through its set action like back_clean_freq.
+    spin_dry_mode: Prop | None = None
+    set_spin_dry_mode: Action | None = None
+    spin_dry_modes: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

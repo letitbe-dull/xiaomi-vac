@@ -242,6 +242,13 @@
           "9_min": "9 Min.",
           "12_min": "12 Min."
         }
+      },
+      "spin_dry_mode": {
+        "name": "Station: Wassermenge Mopp",
+        "state": {
+          "standard": "Standard",
+          "dry": "Trocken"
+        }
       }
     },
     "switch": {

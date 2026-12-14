@@ -410,6 +410,13 @@
           "9_min": "9 min",
           "12_min": "12 min"
         }
+      },
+      "spin_dry_mode": {
+        "name": "Mop water volume",
+        "state": {
+          "standard": "Standard",
+          "dry": "Dry"
+        }
       }
     },
     "switch": {

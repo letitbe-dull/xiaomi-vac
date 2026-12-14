@@ -254,5 +254,13 @@ ROIDMI_V66 = ModelProfile(
         back_clean_freq=Prop(17, 9),
         set_back_clean_freq=Action(17, 3, in_piid=9),
         back_clean_freqs={"6_min": 6, "9_min": 9, "12_min": 12},
+        # basestation spin-dry-mode (17/11) + set-spin-dry-mode (17/4 in[11]);
+        # app "Mop water volume". The local 8/11 water-level did not move when
+        # this was toggled in the app (hardware test 2026-12-14). Raw values
+        # per option are not in the spec: the select exposes the raw value so
+        # the mapping can be checked on the device.
+        spin_dry_mode=Prop(17, 11),
+        set_spin_dry_mode=Action(17, 4, in_piid=11),
+        spin_dry_modes={"standard": 0, "dry": 1},
     ),
 )

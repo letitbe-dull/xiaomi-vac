@@ -72,6 +72,13 @@ async def async_setup_entry(
         and base.back_clean_freqs
     ):
         entities.append(BackCleanFreqSelect(coordinator, entry))
+    if (
+        isinstance(base, BaseStationCapability)
+        and base.spin_dry_mode is not None
+        and base.set_spin_dry_mode is not None
+        and base.spin_dry_modes
+    ):
+        entities.append(SpinDryModeSelect(coordinator, entry))
 
     map_coordinator = entry.runtime_data.map
     cap = coordinator.device.profile.map
@@ -179,28 +186,36 @@ class DustCollectionFrequencySelect(
         await self.coordinator.async_request_refresh()
 
 
-class BackCleanFreqSelect(CoordinatorEntity[XiaomiVacuumCoordinator], SelectEntity):
-    """Mop back-wash interval: how often the robot returns to rinse the mop."""
+class _DockSettingSelect(CoordinatorEntity[XiaomiVacuumCoordinator], SelectEntity):
+    """Dock setting with a read prop and a set action (roidmi basestation).
+
+    The robot relays these actions to the dock and answers -9999 "user ack
+    timeout" locally (seen on roidmi.v66 hardware), so the cloud action route
+    the app uses goes first; local is the fallback.
+    """
 
     _attr_has_entity_name = True
-    _attr_translation_key = "back_clean_freq"
-    _attr_icon = "mdi:water-sync"
+    _status_attr: str
+    _options_attr: str
+    _params_method: str
+    _local_method: str
+    _label: str
 
     def __init__(self, coordinator, entry) -> None:
         super().__init__(coordinator)
         base_capability = cast(
             BaseStationCapability, coordinator.device.profile.base_station
         )
-        self._options_map = base_capability.back_clean_freqs
+        self._options_map: dict[str, int] = getattr(base_capability, self._options_attr)
         self._attr_options = list(self._options_map)
         base = entry.unique_id or entry.entry_id
         self._entry = entry
-        self._attr_unique_id = f"{base}_back_clean_freq"
+        self._attr_unique_id = f"{base}_{self._attr_translation_key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, base)})
 
     @property
     def current_option(self) -> str | None:
-        raw = self.coordinator.data.back_clean_freq
+        raw = getattr(self.coordinator.data, self._status_attr)
         return next(
             (option for option, value in self._options_map.items() if value == raw),
             None,
@@ -210,9 +225,7 @@ class BackCleanFreqSelect(CoordinatorEntity[XiaomiVacuumCoordinator], SelectEnti
         device = self.coordinator.device
         data = self._entry.data
         if _has_cloud_session(data):
-            # The robot relays this to the dock and times out locally
-            # (-9999 "user ack timeout"); the cloud route is what the app uses.
-            action, params = device.back_clean_freq_params(option)
+            action, params = getattr(device, self._params_method)(option)
             try:
                 await self.hass.async_add_executor_job(
                     _cloud_device_action, data, action, params
@@ -221,17 +234,48 @@ class BackCleanFreqSelect(CoordinatorEntity[XiaomiVacuumCoordinator], SelectEnti
                 return
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning(
-                    "%s: cloud back-wash interval change failed, trying local: %s",
+                    "%s: cloud %s change failed, trying local: %s",
                     device.model,
+                    self._label,
                     err,
                 )
         try:
-            await self.hass.async_add_executor_job(device.set_back_clean_freq, option)
+            await self.hass.async_add_executor_job(
+                getattr(device, self._local_method), option
+            )
         except Exception as err:  # noqa: BLE001
-            raise HomeAssistantError(
-                f"Changing the back-wash interval failed: {err}"
-            ) from err
+            raise HomeAssistantError(f"Changing the {self._label} failed: {err}") from err
         await self.coordinator.async_request_refresh()
+
+
+class BackCleanFreqSelect(_DockSettingSelect):
+    """Mop back-wash interval: how often the robot returns to rinse the mop."""
+
+    _attr_translation_key = "back_clean_freq"
+    _attr_icon = "mdi:water-sync"
+    _status_attr = "back_clean_freq"
+    _options_attr = "back_clean_freqs"
+    _params_method = "back_clean_freq_params"
+    _local_method = "set_back_clean_freq"
+    _label = "back-wash interval"
+
+
+class SpinDryModeSelect(_DockSettingSelect):
+    """Mop water volume after washing (app: Dry / Standard)."""
+
+    _attr_translation_key = "spin_dry_mode"
+    _attr_icon = "mdi:water-percent"
+    _status_attr = "spin_dry_mode"
+    _options_attr = "spin_dry_modes"
+    _params_method = "spin_dry_mode_params"
+    _local_method = "set_spin_dry_mode"
+    _label = "mop water volume"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        # The spec has no value list for this prop; the raw value lets the
+        # dry/standard mapping be checked against the app.
+        return {"raw_value": self.coordinator.data.spin_dry_mode_raw}
 
 
 def _map_label(m: dict) -> str:
