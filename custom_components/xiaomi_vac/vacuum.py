@@ -343,6 +343,26 @@ def _cloud_clean_zone(
         raise ValueError(f"Xiaomi cloud rejected start-zone-clean: {response}")
 
 
+def _cloud_device_action(data: dict, action: Any, params: list) -> None:
+    """Run one MIoT action through the Xiaomi cloud (same route as the app)."""
+    cloud = XiaomiCloud(str(data[CONF_USERNAME]))
+    cloud.restore_session(
+        data[CONF_USER_ID],
+        data[CONF_SSECURITY],
+        data[CONF_SERVICE_TOKEN],
+        data.get(CONF_PASS_TOKEN),
+    )
+    response = cloud.cloud_action(
+        str(data[CONF_SERVER]),
+        str(data[CONF_DEVICE_ID]),
+        action.siid,
+        action.aiid,
+        params,
+    )
+    if not _cloud_action_ok(response):
+        raise ValueError(f"Xiaomi cloud rejected action {action.siid}/{action.aiid}: {response}")
+
+
 def _cloud_set_current_map(data: dict, device: IjaiVacuumDevice, map_id: int) -> None:
     # ijai proven, xiaomi inferred, viomi/dreame/roidmi best-effort-unverified — plan v1.2.2
     cap = device.profile.map

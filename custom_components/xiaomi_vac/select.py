@@ -6,6 +6,7 @@ from typing import cast
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -15,7 +16,7 @@ from .const import DOMAIN
 from .coordinator import XiaomiVacuumCoordinator
 from .map_coordinator import XiaomiMapCoordinator
 from .spec.types import BaseStationCapability, MapCapability, SettingsCapability
-from .vacuum import _cloud_set_current_map, _has_cloud_session
+from .vacuum import _cloud_device_action, _cloud_set_current_map, _has_cloud_session
 
 # cur-lang (settings.language) is the device's SYSTEM/UI language, not the
 # voice-pack language — the public MIoT spec restricts it to exactly these
@@ -193,6 +194,7 @@ class BackCleanFreqSelect(CoordinatorEntity[XiaomiVacuumCoordinator], SelectEnti
         self._options_map = base_capability.back_clean_freqs
         self._attr_options = list(self._options_map)
         base = entry.unique_id or entry.entry_id
+        self._entry = entry
         self._attr_unique_id = f"{base}_back_clean_freq"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, base)})
 
@@ -205,9 +207,30 @@ class BackCleanFreqSelect(CoordinatorEntity[XiaomiVacuumCoordinator], SelectEnti
         )
 
     async def async_select_option(self, option: str) -> None:
-        await self.hass.async_add_executor_job(
-            self.coordinator.device.set_back_clean_freq, option
-        )
+        device = self.coordinator.device
+        data = self._entry.data
+        if _has_cloud_session(data):
+            # The robot relays this to the dock and times out locally
+            # (-9999 "user ack timeout"); the cloud route is what the app uses.
+            action, params = device.back_clean_freq_params(option)
+            try:
+                await self.hass.async_add_executor_job(
+                    _cloud_device_action, data, action, params
+                )
+                await self.coordinator.async_request_refresh()
+                return
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning(
+                    "%s: cloud back-wash interval change failed, trying local: %s",
+                    device.model,
+                    err,
+                )
+        try:
+            await self.hass.async_add_executor_job(device.set_back_clean_freq, option)
+        except Exception as err:  # noqa: BLE001
+            raise HomeAssistantError(
+                f"Changing the back-wash interval failed: {err}"
+            ) from err
         await self.coordinator.async_request_refresh()
 
 

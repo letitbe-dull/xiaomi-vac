@@ -347,13 +347,21 @@ class IjaiVacuumDevice:
         self._back_clean_in_seconds = False
         return raw
 
-    def set_back_clean_freq(self, option: str) -> None:
+    def back_clean_freq_params(self, option: str) -> tuple[object, list]:
+        """Action + params that set the back-wash interval to ``option``."""
         base = self.profile.base_station
         if base is None or base.set_back_clean_freq is None:
             raise ValueError(f"{self.model} does not support back-wash interval")
         minutes = base.back_clean_freqs[option]
         value = minutes * 60 if self._back_clean_in_seconds else minutes
-        self._action(base.set_back_clean_freq, [value])
+        return base.set_back_clean_freq, [value]
+
+    def set_back_clean_freq(self, option: str) -> None:
+        # Local path. On roidmi.v66 the robot relays this to the dock and
+        # answers -9999 "user ack timeout" (seen on hardware 2026-12-14), so
+        # the select prefers the cloud route and uses this only as fallback.
+        action, params = self.back_clean_freq_params(option)
+        self._action(action, params)
 
     def reset_consumable(self, key: str) -> None:
         self._action(consumable_reset_actions(self.profile.consumables).get(key))

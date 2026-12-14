@@ -552,3 +552,12 @@ def test_roidmi_v66_room_clean_without_map_id_falls_back(monkeypatch):
     device.clean_segments([2])
 
     assert _last_calls()[-1] == ("action", 2, 3, ["2"])
+
+
+def test_roidmi_v66_back_clean_freq_params_for_cloud_route(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    action, params = device.back_clean_freq_params("9_min")
+
+    assert (action.siid, action.aiid, params) == (17, 3, [9])
