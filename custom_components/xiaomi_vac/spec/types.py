@@ -160,6 +160,10 @@ class BaseStationCapability:
     stop_drying: Action | None = None
     start_mop_wash: Action | None = None
     empty_dust_bin: Action | None = None
+    # How often the auto-empty dock empties the dust bin (roidmi
+    # work-station-freq: 0 = off, n = every n-th clean).
+    dust_collection_frequency: Prop | None = None
+    dust_collection_frequencies: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -274,6 +278,11 @@ class DreameConsumablesCapability:
     dust_bag_life: Prop | None = None
     dust_bag_left_time: Prop | None = None
     reset_dust_bag: Action | None = None
+    # sensor-cleaning reminder (roidmi siid 15 "Brush Cleaner" instance the
+    # app labels "Sensor": wipe the cliff/obstacle sensors).
+    sensor_life: Prop | None = None
+    sensor_left_time: Prop | None = None
+    reset_sensor: Action | None = None
 
 
 _CONSUMABLE_LIFE_KEYS = (
@@ -283,6 +292,7 @@ _CONSUMABLE_LIFE_KEYS = (
     "mop_life",
     "dust_bag_life",
     "detergent_life",
+    "sensor_life",
 )
 
 

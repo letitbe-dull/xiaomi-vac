@@ -490,3 +490,20 @@ def test_unsupported_property_and_action_raise_value_error(monkeypatch):
 
     with pytest.raises(ValueError):
         device.set_alarm(True)
+
+
+def test_roidmi_v66_dust_collection_frequency_and_sensor_life(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+    FakeMiotDevice.property_values = {
+        (2, 1): 6,
+        (8, 2): 2,
+        (15, 2): 86,
+    }
+
+    status = device.status()
+    assert status.dust_collection_frequency == 2
+    assert status.sensor_life == 86
+
+    device.set_dust_collection_frequency("every_3rd_clean")
+    assert _last_calls()[-1] == ("set", 8, 2, 3)

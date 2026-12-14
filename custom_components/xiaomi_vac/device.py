@@ -83,6 +83,8 @@ class VacuumStatus:
     auto_mop_dry: bool | None = None
     language_raw: str | None = None
     voice_pack_raw: str | None = None
+    sensor_life: int | None = None
+    dust_collection_frequency: int | None = None
 
 
 class IjaiVacuumDevice:
@@ -199,6 +201,7 @@ class IjaiVacuumDevice:
             base.sewage_tank_status if base is not None else None,
             base.water_tank_status if base is not None else None,
             base.auto_mop_dry if base is not None else None,
+            base.dust_collection_frequency if base is not None else None,
         ) if p is not None]
         vals = self._batch_get(poll)
         _raw = vals.get(c.status)
@@ -238,6 +241,7 @@ class IjaiVacuumDevice:
             mop_life=_as_int(vals.get(life_props.get("mop_life"))),
             dust_bag_life=_as_int(vals.get(life_props.get("dust_bag_life"))),
             detergent_life=_as_int(vals.get(life_props.get("detergent_life"))),
+            sensor_life=_as_int(vals.get(life_props.get("sensor_life"))),
             clean_area=None,
             clean_time=None,
             base_station_mode=_base_station_mode(vals.get(base.working_status)) if base else None,
@@ -248,6 +252,9 @@ class IjaiVacuumDevice:
             sewage_tank_status=_as_int(vals.get(base.sewage_tank_status)) if base else None,
             water_tank_status=_as_int(vals.get(base.water_tank_status)) if base else None,
             auto_mop_dry=_as_bool(vals.get(base.auto_mop_dry)) if base else None,
+            dust_collection_frequency=(
+                _as_int(vals.get(base.dust_collection_frequency)) if base else None
+            ),
         )
 
     # --- control ---------------------------------------------------------
@@ -306,6 +313,14 @@ class IjaiVacuumDevice:
         if base is None or base.drying_time is None:
             raise ValueError(f"{self.model} does not support drying time")
         self._set(base.drying_time, base.drying_times[option])
+
+    def set_dust_collection_frequency(self, option: str) -> None:
+        base = self.profile.base_station
+        if base is None or base.dust_collection_frequency is None:
+            raise ValueError(f"{self.model} does not support dust collection frequency")
+        self._set(
+            base.dust_collection_frequency, base.dust_collection_frequencies[option]
+        )
 
     def start_drying(self) -> None:
         base = self.profile.base_station

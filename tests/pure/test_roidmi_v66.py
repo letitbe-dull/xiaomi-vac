@@ -71,8 +71,13 @@ def test_v66_consumables_and_dock() -> None:
     assert life["main_brush_life"] == Prop(11, 2)
     assert life["side_brush_life"] == Prop(12, 2)
     assert life["mop_life"] == Prop(16, 2)
+    assert life["sensor_life"] == Prop(15, 2)
+    assert profile.consumables.reset_sensor == Action(15, 1)
     assert isinstance(profile.base_station, BaseStationCapability)
     assert profile.base_station.empty_dust_bin == Action(8, 6)
+    assert profile.base_station.dust_collection_frequency == Prop(8, 2)
+    # work-station-freq range is 0..3 (0 = off, n = every n-th clean).
+    assert sorted(profile.base_station.dust_collection_frequencies.values()) == [0, 1, 2, 3]
 
 
 def test_other_roidmi_models_stay_unsupported() -> None:

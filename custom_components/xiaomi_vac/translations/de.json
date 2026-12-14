@@ -105,6 +105,9 @@
       },
       "mop_life": {
         "name": "Wischmopp Lebensdauer"
+      },
+      "sensor_life": {
+        "name": "Sensorreinigung"
       }
     },
     "select": {
@@ -222,6 +225,15 @@
       },
       "active_map": {
         "name": "Aktive Karte"
+      },
+      "dust_collection_frequency": {
+        "name": "Station: Absaug-Häufigkeit",
+        "state": {
+          "off": "Aus",
+          "every_clean": "Nach jeder Reinigung",
+          "every_2nd_clean": "Jede 2. Reinigung",
+          "every_3rd_clean": "Jede 3. Reinigung"
+        }
       }
     },
     "switch": {

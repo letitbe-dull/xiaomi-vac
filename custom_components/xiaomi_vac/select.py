@@ -1,4 +1,4 @@
-"""Selects: fan speed, water level, cleaning mode, sweep type, active map."""
+"""Selects: fan speed, water level, cleaning mode, sweep type, dock settings, active map."""
 from __future__ import annotations
 
 import logging
@@ -58,6 +58,12 @@ async def async_setup_entry(
         and base.drying_times
     ):
         entities.append(DryingTimeSelect(coordinator, entry))
+    if (
+        isinstance(base, BaseStationCapability)
+        and base.dust_collection_frequency is not None
+        and base.dust_collection_frequencies
+    ):
+        entities.append(DustCollectionFrequencySelect(coordinator, entry))
 
     map_coordinator = entry.runtime_data.map
     cap = coordinator.device.profile.map
@@ -128,6 +134,39 @@ class DryingTimeSelect(CoordinatorEntity[XiaomiVacuumCoordinator], SelectEntity)
     async def async_select_option(self, option: str) -> None:
         await self.hass.async_add_executor_job(
             self.coordinator.device.set_drying_time, option
+        )
+        await self.coordinator.async_request_refresh()
+
+
+class DustCollectionFrequencySelect(
+    CoordinatorEntity[XiaomiVacuumCoordinator], SelectEntity
+):
+    _attr_has_entity_name = True
+    _attr_translation_key = "dust_collection_frequency"
+    _attr_icon = "mdi:delete-restore"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator)
+        base_capability = cast(
+            BaseStationCapability, coordinator.device.profile.base_station
+        )
+        self._options_map = base_capability.dust_collection_frequencies
+        self._attr_options = list(self._options_map)
+        base = entry.unique_id or entry.entry_id
+        self._attr_unique_id = f"{base}_dust_collection_frequency"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, base)})
+
+    @property
+    def current_option(self) -> str | None:
+        raw = self.coordinator.data.dust_collection_frequency
+        return next(
+            (option for option, value in self._options_map.items() if value == raw),
+            None,
+        )
+
+    async def async_select_option(self, option: str) -> None:
+        await self.hass.async_add_executor_job(
+            self.coordinator.device.set_dust_collection_frequency, option
         )
         await self.coordinator.async_request_refresh()
 

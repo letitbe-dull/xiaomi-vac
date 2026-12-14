@@ -130,6 +130,7 @@ const CONSUMABLES = [
   { key: "mop_life", icon: "mdi:layers-triple-outline", label: "Mop pad" },
   { key: "dust_bag_life", icon: "mdi:trash-can-outline", label: "Dust bag" },
   { key: "detergent_life", icon: "mdi:cup-water", label: "Detergent" },
+  { key: "sensor_life", icon: "mdi:leak", label: "Sensors" },
 ];
 // `charging` overlays a bolt — docked-and-charging reads identically to
 // docked-and-full otherwise (same grey accent, same fill bar).

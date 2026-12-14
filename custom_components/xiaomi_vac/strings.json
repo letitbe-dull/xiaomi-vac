@@ -262,6 +262,9 @@
       },
       "voice_pack": {
         "name": "Voice pack"
+      },
+      "sensor_life": {
+        "name": "Sensor cleaning"
       }
     },
     "select": {
@@ -390,6 +393,15 @@
       },
       "active_map": {
         "name": "Active map"
+      },
+      "dust_collection_frequency": {
+        "name": "Dock auto-empty frequency",
+        "state": {
+          "off": "Off",
+          "every_clean": "After every clean",
+          "every_2nd_clean": "Every 2nd clean",
+          "every_3rd_clean": "Every 3rd clean"
+        }
       }
     },
     "switch": {

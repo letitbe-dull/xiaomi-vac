@@ -219,7 +219,8 @@ ROIDMI_V66 = ModelProfile(
     consumables=DreameConsumablesCapability(
         # Percent + remaining time per service, same shape as dreame.
         # main/side split follows python-miio's roidmi mapping (11 = main,
-        # 12 = side); siid 15 is the sensor-cleaning timer, not exposed.
+        # 12 = side); siid 15 is the sensor-cleaning timer ("Sensor" in the
+        # app). Verified against the Roidmi app on hardware 2026-12-14.
         main_brush_life=Prop(11, 2),
         main_brush_left_time=Prop(11, 1),
         reset_main_brush=Action(11, 1),
@@ -232,8 +233,20 @@ ROIDMI_V66 = ModelProfile(
         mop_life=Prop(16, 2),
         mop_left_time=Prop(16, 1),
         reset_mop=Action(16, 1),
+        sensor_life=Prop(15, 2),
+        sensor_left_time=Prop(15, 1),
+        reset_sensor=Action(15, 1),
     ),
     base_station=BaseStationCapability(
         empty_dust_bin=Action(8, 6),  # custom.start-dust (auto-empty dock)
+        # custom.work-station-freq: empty the bin every n-th clean, 0 = off
+        # (python-miio dust_collection_frequency).
+        dust_collection_frequency=Prop(8, 2),
+        dust_collection_frequencies={
+            "off": 0,
+            "every_clean": 1,
+            "every_2nd_clean": 2,
+            "every_3rd_clean": 3,
+        },
     ),
 )
