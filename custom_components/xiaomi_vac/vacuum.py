@@ -10,6 +10,10 @@ from homeassistant.components.vacuum import (
     VacuumActivity,
     VacuumEntityFeature,
 )
+try:
+    from homeassistant.components.vacuum import Segment
+except ImportError:  # Home Assistant < 2026.x without native clean_area support
+    Segment = None  # type: ignore[assignment,misc]
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -54,6 +58,7 @@ _BASE_SUPPORT = (
     | VacuumEntityFeature.STOP
     | VacuumEntityFeature.STATE
 )
+_CLEAN_AREA_FEATURE = getattr(VacuumEntityFeature, "CLEAN_AREA", VacuumEntityFeature(0))
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: XiaomiConfigEntry, async_add_entities: AddEntitiesCallback
@@ -95,6 +100,13 @@ class XiaomiVacuum(CoordinatorEntity[XiaomiVacuumCoordinator], StateVacuumEntity
             support |= VacuumEntityFeature.RETURN_HOME
         if core.locate is not None or core.alarm is not None:
             support |= VacuumEntityFeature.LOCATE
+        runtime = getattr(entry, "runtime_data", None)
+        if (
+            _CLEAN_AREA_FEATURE
+            and self._device.profile.room_clean is not None
+            and getattr(runtime, "map", None) is not None
+        ):
+            support |= _CLEAN_AREA_FEATURE
         self._attr_supported_features = support
         base = entry.unique_id or entry.entry_id
         self._attr_unique_id = f"{base}_vacuum"
@@ -140,6 +152,79 @@ class XiaomiVacuum(CoordinatorEntity[XiaomiVacuumCoordinator], StateVacuumEntity
 
     async def async_locate(self, **kwargs) -> None:
         await self.hass.async_add_executor_job(self._device.locate)
+
+    async def async_get_segments(self) -> list[Segment]:
+        """Return cleanable rooms from the active map for Home Assistant's clean_area."""
+        if Segment is None:
+            return []
+        runtime = getattr(self._entry, "runtime_data", None)
+        map_coordinator = getattr(runtime, "map", None)
+        if map_coordinator is None:
+            return []
+        map_coordinator.ensure_fresh()
+        map_data = map_coordinator.data
+        if map_data is None:
+            return []
+
+        rooms: list[dict[str, Any]] = []
+        group: str | None = None
+        maps = getattr(map_data, "maps", None) or []
+        active_map = next(
+            (m for m in maps if isinstance(m, dict) and m.get("active")),
+            None,
+        )
+        if active_map is not None:
+            rooms = active_map.get("rooms") or []
+            if len(maps) > 1:
+                map_name = active_map.get("map_name")
+                if isinstance(map_name, str) and map_name.strip():
+                    group = map_name.strip()
+        if not rooms:
+            vector = getattr(map_data, "vector", None)
+            if isinstance(vector, dict):
+                rooms = vector.get("rooms") or []
+        if not rooms:
+            attributes = getattr(map_data, "attributes", None)
+            if isinstance(attributes, dict):
+                rooms = attributes.get("rooms") or []
+
+        segments: list[Segment] = []
+        seen: set[str] = set()
+        for room in rooms:
+            if not isinstance(room, dict):
+                continue
+            raw_id = room.get("native_id")
+            if raw_id is None:
+                raw_id = room.get("id")
+            if raw_id is None or isinstance(raw_id, bool):
+                continue
+            try:
+                seg_id = str(int(raw_id))
+            except (TypeError, ValueError):
+                continue
+            if seg_id in seen:
+                continue
+            seen.add(seg_id)
+            raw_name = room.get("name")
+            name = (
+                raw_name.strip()
+                if isinstance(raw_name, str) and raw_name.strip()
+                else f"Room {seg_id}"
+            )
+            segments.append(Segment(id=seg_id, name=name, group=group))
+        return segments
+
+    async def async_clean_segments(
+        self, segment_ids: list[str], **kwargs: Any
+    ) -> None:
+        """Clean one or more segments via Home Assistant's native clean_area service."""
+        try:
+            parsed = [int(seg_id) for seg_id in segment_ids]
+        except (TypeError, ValueError) as err:
+            raise HomeAssistantError(f"Invalid segment id: {err}") from err
+        if not parsed:
+            raise HomeAssistantError("No segments provided for area cleaning")
+        await self.async_clean_segment(parsed)
 
     async def async_clean_segment(self, segments: list[int]) -> None:
         """Clean one or more rooms by their map room id (tap-to-clean)."""
