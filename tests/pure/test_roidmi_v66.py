@@ -78,6 +78,22 @@ def test_v66_consumables_and_dock() -> None:
     assert profile.base_station.dust_collection_frequency == Prop(8, 2)
     # work-station-freq range is 0..3 (0 = off, n = every n-th clean).
     assert sorted(profile.base_station.dust_collection_frequencies.values()) == [0, 1, 2, 3]
+    assert profile.base_station.back_clean_freq == Prop(17, 9)
+    assert profile.base_station.set_back_clean_freq == Action(17, 3, in_piid=9)
+    assert profile.base_station.back_clean_freqs == {"6_min": 6, "9_min": 9, "12_min": 12}
+
+
+def test_v66_every_consumable_has_a_reset() -> None:
+    from spec.types import consumable_reset_actions
+
+    resets = consumable_reset_actions(get_profile("roidmi.vacuum.v66").consumables)
+    assert resets == {
+        "main_brush": Action(11, 1),
+        "side_brush": Action(12, 1),
+        "filter": Action(10, 1),
+        "mop": Action(16, 1),
+        "sensor": Action(15, 1),
+    }
 
 
 def test_other_roidmi_models_stay_unsupported() -> None:

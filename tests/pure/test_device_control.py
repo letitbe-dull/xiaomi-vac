@@ -507,3 +507,28 @@ def test_roidmi_v66_dust_collection_frequency_and_sensor_life(monkeypatch):
 
     device.set_dust_collection_frequency("every_3rd_clean")
     assert _last_calls()[-1] == ("set", 8, 2, 3)
+
+
+def test_roidmi_v66_reset_consumable_calls_its_action(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    device.reset_consumable("sensor")
+    device.reset_consumable("filter")
+
+    assert _last_calls()[-2:] == [("action", 15, 1, []), ("action", 10, 1, [])]
+
+
+def test_roidmi_v66_back_clean_freq_keeps_the_device_unit(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    FakeMiotDevice.property_values = {(2, 1): 6, (17, 9): 12}
+    assert device.status().back_clean_freq == 12
+    device.set_back_clean_freq("9_min")
+    assert _last_calls()[-1] == ("action", 17, 3, [9])
+
+    FakeMiotDevice.property_values = {(2, 1): 6, (17, 9): 720}
+    assert device.status().back_clean_freq == 12
+    device.set_back_clean_freq("6_min")
+    assert _last_calls()[-1] == ("action", 17, 3, [360])

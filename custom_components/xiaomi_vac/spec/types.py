@@ -164,6 +164,13 @@ class BaseStationCapability:
     # work-station-freq: 0 = off, n = every n-th clean).
     dust_collection_frequency: Prop | None = None
     dust_collection_frequencies: dict[str, int] = field(default_factory=dict)
+    # Mop back-wash interval while mopping (roidmi basestation
+    # back-clean-freq): read-only prop, written through its set action.
+    # Options are minutes; the device may report seconds instead, which the
+    # runtime detects from the value it reads.
+    back_clean_freq: Prop | None = None
+    set_back_clean_freq: Action | None = None
+    back_clean_freqs: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -283,6 +290,29 @@ class DreameConsumablesCapability:
     sensor_life: Prop | None = None
     sensor_left_time: Prop | None = None
     reset_sensor: Action | None = None
+
+
+# consumable key -> reset action field on DreameConsumablesCapability
+CONSUMABLE_RESET_ACTIONS = {
+    "main_brush": "reset_main_brush",
+    "side_brush": "reset_side_brush",
+    "filter": "reset_filter",
+    "mop": "reset_mop",
+    "dust_bag": "reset_dust_bag",
+    "detergent": "reset_detergent",
+    "sensor": "reset_sensor",
+}
+
+
+def consumable_reset_actions(consumables) -> dict[str, Action]:
+    """Return the reset actions a profile defines, keyed by consumable."""
+    if not isinstance(consumables, DreameConsumablesCapability):
+        return {}
+    return {
+        key: action
+        for key, attr in CONSUMABLE_RESET_ACTIONS.items()
+        if (action := getattr(consumables, attr)) is not None
+    }
 
 
 _CONSUMABLE_LIFE_KEYS = (

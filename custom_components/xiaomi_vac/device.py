@@ -11,7 +11,13 @@ from dataclasses import dataclass
 from miio import MiotDevice
 
 from .spec.registry import card_baseline_gaps, get_profile
-from .spec.types import CoreCapability, MapCapability, ModelProfile, consumable_life_props
+from .spec.types import (
+    CoreCapability,
+    MapCapability,
+    ModelProfile,
+    consumable_life_props,
+    consumable_reset_actions,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -85,6 +91,7 @@ class VacuumStatus:
     voice_pack_raw: str | None = None
     sensor_life: int | None = None
     dust_collection_frequency: int | None = None
+    back_clean_freq: int | None = None
 
 
 class IjaiVacuumDevice:
@@ -202,6 +209,7 @@ class IjaiVacuumDevice:
             base.water_tank_status if base is not None else None,
             base.auto_mop_dry if base is not None else None,
             base.dust_collection_frequency if base is not None else None,
+            base.back_clean_freq if base is not None else None,
         ) if p is not None]
         vals = self._batch_get(poll)
         _raw = vals.get(c.status)
@@ -254,6 +262,9 @@ class IjaiVacuumDevice:
             auto_mop_dry=_as_bool(vals.get(base.auto_mop_dry)) if base else None,
             dust_collection_frequency=(
                 _as_int(vals.get(base.dust_collection_frequency)) if base else None
+            ),
+            back_clean_freq=self._back_clean_minutes(
+                _as_int(vals.get(base.back_clean_freq)) if base else None
             ),
         )
 
@@ -321,6 +332,31 @@ class IjaiVacuumDevice:
         self._set(
             base.dust_collection_frequency, base.dust_collection_frequencies[option]
         )
+
+    # Minutes vs seconds is not in the spec: a raw value of 60+ can only be
+    # seconds (the app offers 6-12 min), so remember the unit from the last
+    # read and write back in the same unit.
+    _back_clean_in_seconds: bool = False
+
+    def _back_clean_minutes(self, raw: int | None) -> int | None:
+        if raw is None:
+            return None
+        if raw >= 60:
+            self._back_clean_in_seconds = True
+            return raw // 60
+        self._back_clean_in_seconds = False
+        return raw
+
+    def set_back_clean_freq(self, option: str) -> None:
+        base = self.profile.base_station
+        if base is None or base.set_back_clean_freq is None:
+            raise ValueError(f"{self.model} does not support back-wash interval")
+        minutes = base.back_clean_freqs[option]
+        value = minutes * 60 if self._back_clean_in_seconds else minutes
+        self._action(base.set_back_clean_freq, [value])
+
+    def reset_consumable(self, key: str) -> None:
+        self._action(consumable_reset_actions(self.profile.consumables).get(key))
 
     def start_drying(self) -> None:
         base = self.profile.base_station

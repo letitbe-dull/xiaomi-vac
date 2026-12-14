@@ -64,6 +64,13 @@ async def async_setup_entry(
         and base.dust_collection_frequencies
     ):
         entities.append(DustCollectionFrequencySelect(coordinator, entry))
+    if (
+        isinstance(base, BaseStationCapability)
+        and base.back_clean_freq is not None
+        and base.set_back_clean_freq is not None
+        and base.back_clean_freqs
+    ):
+        entities.append(BackCleanFreqSelect(coordinator, entry))
 
     map_coordinator = entry.runtime_data.map
     cap = coordinator.device.profile.map
@@ -167,6 +174,39 @@ class DustCollectionFrequencySelect(
     async def async_select_option(self, option: str) -> None:
         await self.hass.async_add_executor_job(
             self.coordinator.device.set_dust_collection_frequency, option
+        )
+        await self.coordinator.async_request_refresh()
+
+
+class BackCleanFreqSelect(CoordinatorEntity[XiaomiVacuumCoordinator], SelectEntity):
+    """Mop back-wash interval: how often the robot returns to rinse the mop."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "back_clean_freq"
+    _attr_icon = "mdi:water-sync"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator)
+        base_capability = cast(
+            BaseStationCapability, coordinator.device.profile.base_station
+        )
+        self._options_map = base_capability.back_clean_freqs
+        self._attr_options = list(self._options_map)
+        base = entry.unique_id or entry.entry_id
+        self._attr_unique_id = f"{base}_back_clean_freq"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, base)})
+
+    @property
+    def current_option(self) -> str | None:
+        raw = self.coordinator.data.back_clean_freq
+        return next(
+            (option for option, value in self._options_map.items() if value == raw),
+            None,
+        )
+
+    async def async_select_option(self, option: str) -> None:
+        await self.hass.async_add_executor_job(
+            self.coordinator.device.set_back_clean_freq, option
         )
         await self.coordinator.async_request_refresh()
 

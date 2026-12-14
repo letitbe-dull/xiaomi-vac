@@ -402,6 +402,14 @@
           "every_2nd_clean": "Every 2nd clean",
           "every_3rd_clean": "Every 3rd clean"
         }
+      },
+      "back_clean_freq": {
+        "name": "Mop back-wash interval",
+        "state": {
+          "6_min": "6 min",
+          "9_min": "9 min",
+          "12_min": "12 min"
+        }
       }
     },
     "switch": {
@@ -427,6 +435,27 @@
       },
       "empty_dust_bin": {
         "name": "Empty dust bin"
+      },
+      "reset_main_brush": {
+        "name": "Reset main brush"
+      },
+      "reset_side_brush": {
+        "name": "Reset side brush"
+      },
+      "reset_filter": {
+        "name": "Reset filter"
+      },
+      "reset_mop": {
+        "name": "Reset mop pad"
+      },
+      "reset_dust_bag": {
+        "name": "Reset dust bag"
+      },
+      "reset_detergent": {
+        "name": "Reset detergent"
+      },
+      "reset_sensor": {
+        "name": "Reset sensor cleaning"
       }
     },
     "number": {

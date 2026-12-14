@@ -248,5 +248,10 @@ ROIDMI_V66 = ModelProfile(
             "every_2nd_clean": 2,
             "every_3rd_clean": 3,
         },
+        # basestation back-clean-freq (17/9, read-only) + set-back-clean-freq
+        # (17/3 in[9]); the app offers 6/9/12 minutes.
+        back_clean_freq=Prop(17, 9),
+        set_back_clean_freq=Action(17, 3, in_piid=9),
+        back_clean_freqs={"6_min": 6, "9_min": 9, "12_min": 12},
     ),
 )
