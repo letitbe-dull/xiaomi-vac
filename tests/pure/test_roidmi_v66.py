@@ -60,6 +60,8 @@ def test_v66_room_clean_uses_start_room_sweep() -> None:
 
     assert room.room_ids == Prop(2, 9)
     assert room.start == Action(2, 3, in_piid=9)
+    assert room.start_area_sweep == Action(14, 1, in_piids=(1, 2))
+    assert room.area_sweep_mode == 2
 
 
 def test_v66_consumables_and_dock() -> None:
@@ -99,3 +101,12 @@ def test_v66_every_consumable_has_a_reset() -> None:
 def test_other_roidmi_models_stay_unsupported() -> None:
     for model in ("roidmi.vacuum.r1b", "roidmi.vacuum.v60", "roidmi.vacuum.sdj60", "roidmi.vacuum.v62"):
         assert is_supported(model) is False, model
+
+
+def test_roidmi_map_id_reads_the_json_trailer() -> None:
+    import map_parsers
+
+    blob = b"\x00" * 16 + b"\x01\x02\x7f" + b'{"width":2,"height":1,"mapId":1688842369}'
+    assert map_parsers.roidmi_map_id(blob) == 1688842369
+    assert map_parsers.roidmi_map_id(b"\x00\x7f{\"width\":2}") is None
+    assert map_parsers.roidmi_map_id(b"no trailer") is None

@@ -100,6 +100,12 @@ class RoomCleanCapability:
     start_custom_status: Prop | None = None
     start_custom_props: Prop | None = None
     segment_cleaning_status: int = 18
+    # roidmi sweep.start-sweep (14/1 in[1,2]): sweep-mode "Area" plus a JSON
+    # clean-info '{"mapId":<id>,"segmentId":[...]}'. Needs the map id the
+    # device embeds in its map upload; 2/3 start-room-sweep ACKs but is
+    # ignored on roidmi (community reports on v60/v66).
+    start_area_sweep: Action | None = None
+    area_sweep_mode: int = 2
 
 
 @dataclass(frozen=True)

@@ -214,7 +214,8 @@ ROIDMI_V66 = ModelProfile(
     core=ROIDMI_V66_CORE,
     room_clean=RoomCleanCapability(
         room_ids=Prop(2, 9),  # room-ids
-        start=Action(2, 3, in_piid=9),  # start-room-sweep
+        start=Action(2, 3, in_piid=9),  # start-room-sweep (fallback only)
+        start_area_sweep=Action(14, 1, in_piids=(1, 2)),  # sweep.start-sweep
     ),
     consumables=DreameConsumablesCapability(
         # Percent + remaining time per service, same shape as dreame.

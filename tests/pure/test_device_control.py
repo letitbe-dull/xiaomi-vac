@@ -532,3 +532,23 @@ def test_roidmi_v66_back_clean_freq_keeps_the_device_unit(monkeypatch):
     assert device.status().back_clean_freq == 12
     device.set_back_clean_freq("6_min")
     assert _last_calls()[-1] == ("action", 17, 3, [360])
+
+
+def test_roidmi_v66_room_clean_uses_area_sweep_with_map_id(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    device.clean_segments([2, 5], map_id=1688842369)
+
+    assert _last_calls()[-1] == (
+        "action", 14, 1, [2, '{"mapId":1688842369,"segmentId":[2,5]}']
+    )
+
+
+def test_roidmi_v66_room_clean_without_map_id_falls_back(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    device.clean_segments([2])
+
+    assert _last_calls()[-1] == ("action", 2, 3, ["2"])

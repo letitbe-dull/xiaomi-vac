@@ -141,14 +141,30 @@ class XiaomiVacuum(CoordinatorEntity[XiaomiVacuumCoordinator], StateVacuumEntity
     async def async_locate(self, **kwargs) -> None:
         await self.hass.async_add_executor_job(self._device.locate)
 
+    def _device_map_id(self) -> int | None:
+        """Map id embedded in the last map upload (roidmi room cleaning)."""
+        map_coordinator = self._entry.runtime_data.map
+        result = map_coordinator.data if map_coordinator is not None else None
+        if result is None:
+            return None
+        return result.attributes.get("device_map_id")
+
     async def async_clean_segment(self, segments: list[int]) -> None:
         """Clean one or more rooms by their map room id (tap-to-clean)."""
         data = self._entry.data
+        map_id = self._device_map_id()
+        room_cap = self._device.profile.room_clean
+        if map_id is None and room_cap is not None and room_cap.start_area_sweep is not None:
+            _LOGGER.warning(
+                "%s: no map id from the map upload yet; room cleaning falls back to "
+                "start-room-sweep, which this model may ignore",
+                self._device.model,
+            )
         if _has_cloud_session(data):
             # ijai proven, xiaomi inferred, viomi/dreame/roidmi best-effort-unverified — plan v1.2.2
             try:
                 await self.hass.async_add_executor_job(
-                    _cloud_clean_segments, data, self._device, segments
+                    _cloud_clean_segments, data, self._device, segments, map_id
                 )
                 _LOGGER.debug("%s: room-clean served via cloud", self._device.model)
                 await self.coordinator.async_request_refresh()
@@ -161,7 +177,9 @@ class XiaomiVacuum(CoordinatorEntity[XiaomiVacuumCoordinator], StateVacuumEntity
                 )
         # Local fallback — also used when no cloud session is configured.
         try:
-            await self.hass.async_add_executor_job(self._device.clean_segments, segments)
+            await self.hass.async_add_executor_job(
+                self._device.clean_segments, segments, map_id
+            )
             _LOGGER.debug("%s: room-clean served via local", self._device.model)
         except Exception as err:  # noqa: BLE001
             raise HomeAssistantError(f"Room cleaning failed: {err}") from err
@@ -222,7 +240,12 @@ def _cloud_action_ok(response: object) -> bool:
     return True
 
 
-def _cloud_clean_segments(data: dict, device: IjaiVacuumDevice, segments: list[int]) -> None:
+def _cloud_clean_segments(
+    data: dict,
+    device: IjaiVacuumDevice,
+    segments: list[int],
+    map_id: int | None = None,
+) -> None:
     required = (
         data.get(CONF_USERNAME),
         data.get(CONF_USER_ID),
@@ -240,6 +263,9 @@ def _cloud_clean_segments(data: dict, device: IjaiVacuumDevice, segments: list[i
     # last resort. start-custom must go through cloud_rpc_action —
     # /miotspec/action rejects its structured in-params with -704220043.
     attempts: list[tuple[str, Any, list]] = []
+    area = device.room_clean_area_params(segments, map_id)
+    if area is not None:
+        attempts.append(("spec", area[0], area[1]))
     preferred = device.room_clean_set_params(segments)
     if preferred is not None:
         attempts.append(("spec", preferred[0], preferred[1]))

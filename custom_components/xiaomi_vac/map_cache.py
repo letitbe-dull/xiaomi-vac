@@ -32,7 +32,9 @@ _LOGGER = logging.getLogger(__name__)
 # v5 (dreame room contours + metre overlays): dreame vectors now carry
 # `room_chains` and metre-scaled overlays (were mm bbox-only); a v4 entry
 # would keep serving the old overlapping-bbox vector for an unchanged blob.
-STORAGE_VERSION = 5
+# v6 (roidmi device_map_id): roidmi render attributes now carry the map id
+# room cleaning needs; a v5 entry for an unchanged blob would never gain it.
+STORAGE_VERSION = 6
 # HA's own Store file-format version, deliberately pinned. Raising it would make
 # Store.async_load hit its migration path and raise NotImplementedError, which
 # `async_load` can only report as "cache unreadable"; the payload check below is

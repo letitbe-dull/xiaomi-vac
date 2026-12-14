@@ -33,6 +33,7 @@ from .map_parsers import (
     make_parser,
     map_url_endpoint,
     overlay_units_per_metre,
+    roidmi_map_id,
     unpack_kwargs,
 )
 from .xiaomi_map_overlays import draw_overlays, draw_vacuum_dot, parse_carpets, parse_path
@@ -812,6 +813,9 @@ class MapFetcher:
             "image_width": cropped.width,
             "image_height": cropped.height,
         }
+        if self._brand == "roidmi" and isinstance(unpacked, bytes):
+            # roidmi room cleaning needs the map id the device embeds here.
+            attributes["device_map_id"] = roidmi_map_id(unpacked)
         # Attributes snapshot for the P-frame fast path (render_position_only);
         # it re-uses everything here except vacuum_position.
         self._live_base = (

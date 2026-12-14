@@ -374,10 +374,17 @@ class IjaiVacuumDevice:
         base = self.profile.base_station
         self._action(base.empty_dust_bin if base else None)
 
-    def clean_segments(self, room_ids: Sequence[int | str]) -> None:
+    def clean_segments(
+        self, room_ids: Sequence[int | str], map_id: int | None = None
+    ) -> None:
         cap = self.profile.room_clean
         if cap is None:
             raise ValueError(f"{self.model} has no room-clean capability")
+        area = self.room_clean_area_params(room_ids, map_id)
+        if area is not None:
+            action, params = area
+            self._action(action, params)
+            return
         # Prefer sweep.set-room-clean: it takes map/device room ids. The
         # vacuum.start-room-sweep action wants Mijia room ids (prop 2/10), so
         # map ids sent through it fail at device level (verified on v17
@@ -401,6 +408,22 @@ class IjaiVacuumDevice:
             self._action(action, params)
             return
         raise ValueError(f"{self.model} has no usable room-clean action")
+
+    def room_clean_area_params(
+        self, room_ids: Sequence[int | str], map_id: int | None
+    ) -> tuple[object, list] | None:
+        """Return roidmi's start-sweep (area mode) action and params.
+
+        Only usable once the map id is known (it comes from the map upload).
+        """
+        cap = self.profile.room_clean
+        if cap is None or cap.start_area_sweep is None or map_id is None:
+            return None
+        info = json.dumps(
+            {"mapId": int(map_id), "segmentId": [int(r) for r in room_ids]},
+            separators=(",", ":"),
+        )
+        return cap.start_area_sweep, [cap.area_sweep_mode, info]
 
     def room_clean_custom_params(self, room_ids: Sequence[int | str]) -> tuple[object, list] | None:
         """Return the start-custom action and structured params, when available.
