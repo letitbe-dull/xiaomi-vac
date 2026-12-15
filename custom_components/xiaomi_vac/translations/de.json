@@ -105,6 +105,9 @@
       },
       "mop_life": {
         "name": "Wischmopp Lebensdauer"
+      },
+      "sensor_life": {
+        "name": "Sensorreinigung"
       }
     },
     "select": {
@@ -222,6 +225,30 @@
       },
       "active_map": {
         "name": "Aktive Karte"
+      },
+      "dust_collection_frequency": {
+        "name": "Station: Absaug-Häufigkeit",
+        "state": {
+          "off": "Aus",
+          "every_clean": "Nach jeder Reinigung",
+          "every_2nd_clean": "Jede 2. Reinigung",
+          "every_3rd_clean": "Jede 3. Reinigung"
+        }
+      },
+      "back_clean_freq": {
+        "name": "Station: Rückwasch-Intervall",
+        "state": {
+          "6_min": "6 Min.",
+          "9_min": "9 Min.",
+          "12_min": "12 Min."
+        }
+      },
+      "spin_dry_mode": {
+        "name": "Station: Wassermenge Mopp",
+        "state": {
+          "standard": "Standard",
+          "dry": "Trocken"
+        }
       }
     },
     "switch": {
@@ -235,6 +262,29 @@
     "number": {
       "volume": {
         "name": "Lautstärke"
+      }
+    },
+    "button": {
+      "reset_main_brush": {
+        "name": "Hauptbürste zurücksetzen"
+      },
+      "reset_side_brush": {
+        "name": "Seitenbürste zurücksetzen"
+      },
+      "reset_filter": {
+        "name": "Filter zurücksetzen"
+      },
+      "reset_mop": {
+        "name": "Wischmopp zurücksetzen"
+      },
+      "reset_dust_bag": {
+        "name": "Staubbeutel zurücksetzen"
+      },
+      "reset_detergent": {
+        "name": "Reinigungsmittel zurücksetzen"
+      },
+      "reset_sensor": {
+        "name": "Sensorreinigung zurücksetzen"
       }
     }
   },

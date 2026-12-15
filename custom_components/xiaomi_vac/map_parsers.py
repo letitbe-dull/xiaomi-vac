@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import zlib
 from typing import Any
 
@@ -300,6 +301,32 @@ def make_parser(brand: str, model: str, palette, sizes, drawables, image_config,
         from vacuum_map_parser_roidmi.map_data_parser import RoidmiMapDataParser
         return RoidmiMapDataParser(palette, sizes, drawables, image_config, texts)
     raise ValueError(f"no map parser for brand {brand!r}")
+
+
+def roidmi_map_id(unpacked: bytes) -> int | None:
+    """Map id from a roidmi map's JSON trailer (needed to start room cleans).
+
+    Same split as RoidmiMapDataParser.parse: the image ends at the first
+    0x7f followed by '{', the rest is the map-info JSON.
+    """
+    try:
+        idx = unpacked.find(bytes([127, 123]))
+        if idx < 0:
+            return None
+        info = json.loads(unpacked[idx + 1 :])
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(info, dict):
+        return None
+    for key in ("mapId", "map_id", "MapId", "mapID"):
+        value = info.get(key)
+        if value is None:
+            continue
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+    return None
 
 
 def required_map_key_inputs(brand: str) -> frozenset[str]:

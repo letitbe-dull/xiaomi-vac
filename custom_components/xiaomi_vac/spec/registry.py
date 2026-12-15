@@ -36,7 +36,7 @@ from .profiles.ijai import (
     IJAI_V16,
     IJAI_V17,
 )
-from .profiles.roidmi import ROIDMI_R1B, ROIDMI_SDJ60, ROIDMI_V62
+from .profiles.roidmi import ROIDMI_R1B, ROIDMI_SDJ60, ROIDMI_V62, ROIDMI_V66
 from .profiles.viomi import VIOMI_V12, VIOMI_V13, VIOMI_V15, VIOMI_V45
 from .profiles.xiaomi import (
     XIAOMI_B106BK,
@@ -130,7 +130,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     "roidmi.vacuum.sdj60": ROIDMI_SDJ60,
     "roidmi.vacuum.v60": ROIDMI_R1B,  # Alias: spec-verified same layout as roidmi.vacuum.r1b.
     "roidmi.vacuum.v62": ROIDMI_V62,
-    "roidmi.vacuum.v66": ROIDMI_R1B,  # Alias: spec-verified same layout as roidmi.vacuum.r1b.
+    "roidmi.vacuum.v66": ROIDMI_V66,  # Runnable core from roidmi-v66:4 spec.
     # --- dreame (full rich caps: blob map / brush+filter+mop+detergent /
     #     vacuum-extend / clean-logs / do-not-disturb / audio) -----------------
     "dreame.vacuum.p2008": DREAME_P2008,

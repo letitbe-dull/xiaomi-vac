@@ -490,3 +490,87 @@ def test_unsupported_property_and_action_raise_value_error(monkeypatch):
 
     with pytest.raises(ValueError):
         device.set_alarm(True)
+
+
+def test_roidmi_v66_dust_collection_frequency_and_sensor_life(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+    FakeMiotDevice.property_values = {
+        (2, 1): 6,
+        (8, 2): 2,
+        (15, 2): 86,
+    }
+
+    status = device.status()
+    assert status.dust_collection_frequency == 2
+    assert status.sensor_life == 86
+
+    device.set_dust_collection_frequency("every_3rd_clean")
+    assert _last_calls()[-1] == ("set", 8, 2, 3)
+
+
+def test_roidmi_v66_reset_consumable_calls_its_action(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    device.reset_consumable("sensor")
+    device.reset_consumable("filter")
+
+    assert _last_calls()[-2:] == [("action", 15, 1, []), ("action", 10, 1, [])]
+
+
+def test_roidmi_v66_back_clean_freq_keeps_the_device_unit(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    FakeMiotDevice.property_values = {(2, 1): 6, (17, 9): 12}
+    assert device.status().back_clean_freq == 12
+    device.set_back_clean_freq("9_min")
+    assert _last_calls()[-1] == ("action", 17, 3, [9])
+
+    FakeMiotDevice.property_values = {(2, 1): 6, (17, 9): 720}
+    assert device.status().back_clean_freq == 12
+    device.set_back_clean_freq("6_min")
+    assert _last_calls()[-1] == ("action", 17, 3, [360])
+
+
+def test_roidmi_v66_room_clean_uses_area_sweep_with_map_id(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    device.clean_segments([2, 5], map_id=1688842369)
+
+    assert _last_calls()[-1] == (
+        "action", 14, 1, [2, '{"mapId":1688842369,"segmentId":[2,5]}']
+    )
+
+
+def test_roidmi_v66_room_clean_without_map_id_falls_back(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    device.clean_segments([2])
+
+    assert _last_calls()[-1] == ("action", 2, 3, ["2"])
+
+
+def test_roidmi_v66_back_clean_freq_params_for_cloud_route(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+
+    action, params = device.back_clean_freq_params("9_min")
+
+    assert (action.siid, action.aiid, params) == (17, 3, [9])
+
+
+def test_roidmi_v66_spin_dry_mode_read_and_params(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "roidmi.vacuum.v66")
+    FakeMiotDevice.property_values = {(2, 1): 6, (17, 11): 1}
+
+    status = device.status()
+    assert status.spin_dry_mode == 1
+    assert status.spin_dry_mode_raw == 1
+
+    action, params = device.spin_dry_mode_params("dry")
+    assert (action.siid, action.aiid, params) == (17, 4, [1])

@@ -11,7 +11,13 @@ from dataclasses import dataclass
 from miio import MiotDevice
 
 from .spec.registry import card_baseline_gaps, get_profile
-from .spec.types import CoreCapability, MapCapability, ModelProfile, consumable_life_props
+from .spec.types import (
+    CoreCapability,
+    MapCapability,
+    ModelProfile,
+    consumable_life_props,
+    consumable_reset_actions,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,6 +89,11 @@ class VacuumStatus:
     auto_mop_dry: bool | None = None
     language_raw: str | None = None
     voice_pack_raw: str | None = None
+    sensor_life: int | None = None
+    dust_collection_frequency: int | None = None
+    back_clean_freq: int | None = None
+    spin_dry_mode: int | None = None
+    spin_dry_mode_raw: object = None
 
 
 class IjaiVacuumDevice:
@@ -199,6 +210,9 @@ class IjaiVacuumDevice:
             base.sewage_tank_status if base is not None else None,
             base.water_tank_status if base is not None else None,
             base.auto_mop_dry if base is not None else None,
+            base.dust_collection_frequency if base is not None else None,
+            base.back_clean_freq if base is not None else None,
+            base.spin_dry_mode if base is not None else None,
         ) if p is not None]
         vals = self._batch_get(poll)
         _raw = vals.get(c.status)
@@ -238,6 +252,7 @@ class IjaiVacuumDevice:
             mop_life=_as_int(vals.get(life_props.get("mop_life"))),
             dust_bag_life=_as_int(vals.get(life_props.get("dust_bag_life"))),
             detergent_life=_as_int(vals.get(life_props.get("detergent_life"))),
+            sensor_life=_as_int(vals.get(life_props.get("sensor_life"))),
             clean_area=None,
             clean_time=None,
             base_station_mode=_base_station_mode(vals.get(base.working_status)) if base else None,
@@ -248,6 +263,14 @@ class IjaiVacuumDevice:
             sewage_tank_status=_as_int(vals.get(base.sewage_tank_status)) if base else None,
             water_tank_status=_as_int(vals.get(base.water_tank_status)) if base else None,
             auto_mop_dry=_as_bool(vals.get(base.auto_mop_dry)) if base else None,
+            dust_collection_frequency=(
+                _as_int(vals.get(base.dust_collection_frequency)) if base else None
+            ),
+            spin_dry_mode=_as_int(vals.get(base.spin_dry_mode)) if base else None,
+            spin_dry_mode_raw=vals.get(base.spin_dry_mode) if base else None,
+            back_clean_freq=self._back_clean_minutes(
+                _as_int(vals.get(base.back_clean_freq)) if base else None
+            ),
         )
 
     # --- control ---------------------------------------------------------
@@ -307,6 +330,58 @@ class IjaiVacuumDevice:
             raise ValueError(f"{self.model} does not support drying time")
         self._set(base.drying_time, base.drying_times[option])
 
+    def set_dust_collection_frequency(self, option: str) -> None:
+        base = self.profile.base_station
+        if base is None or base.dust_collection_frequency is None:
+            raise ValueError(f"{self.model} does not support dust collection frequency")
+        self._set(
+            base.dust_collection_frequency, base.dust_collection_frequencies[option]
+        )
+
+    # Minutes vs seconds is not in the spec: a raw value of 60+ can only be
+    # seconds (the app offers 6-12 min), so remember the unit from the last
+    # read and write back in the same unit.
+    _back_clean_in_seconds: bool = False
+
+    def _back_clean_minutes(self, raw: int | None) -> int | None:
+        if raw is None:
+            return None
+        if raw >= 60:
+            self._back_clean_in_seconds = True
+            return raw // 60
+        self._back_clean_in_seconds = False
+        return raw
+
+    def back_clean_freq_params(self, option: str) -> tuple[object, list]:
+        """Action + params that set the back-wash interval to ``option``."""
+        base = self.profile.base_station
+        if base is None or base.set_back_clean_freq is None:
+            raise ValueError(f"{self.model} does not support back-wash interval")
+        minutes = base.back_clean_freqs[option]
+        value = minutes * 60 if self._back_clean_in_seconds else minutes
+        return base.set_back_clean_freq, [value]
+
+    def set_back_clean_freq(self, option: str) -> None:
+        # Local path. On roidmi.v66 the robot relays this to the dock and
+        # answers -9999 "user ack timeout" (seen on hardware 2026-12-14), so
+        # the select prefers the cloud route and uses this only as fallback.
+        action, params = self.back_clean_freq_params(option)
+        self._action(action, params)
+
+    def spin_dry_mode_params(self, option: str) -> tuple[object, list]:
+        """Action + params that set the mop water volume to ``option``."""
+        base = self.profile.base_station
+        if base is None or base.set_spin_dry_mode is None:
+            raise ValueError(f"{self.model} does not support mop water volume")
+        return base.set_spin_dry_mode, [base.spin_dry_modes[option]]
+
+    def set_spin_dry_mode(self, option: str) -> None:
+        action, params = self.spin_dry_mode_params(option)
+        self._action(action, params)
+
+    def reset_consumable(self, key: str) -> None:
+        self._action(consumable_reset_actions(self.profile.consumables).get(key))
+
     def start_drying(self) -> None:
         base = self.profile.base_station
         self._action(base.start_drying if base else None)
@@ -323,10 +398,17 @@ class IjaiVacuumDevice:
         base = self.profile.base_station
         self._action(base.empty_dust_bin if base else None)
 
-    def clean_segments(self, room_ids: Sequence[int | str]) -> None:
+    def clean_segments(
+        self, room_ids: Sequence[int | str], map_id: int | None = None
+    ) -> None:
         cap = self.profile.room_clean
         if cap is None:
             raise ValueError(f"{self.model} has no room-clean capability")
+        area = self.room_clean_area_params(room_ids, map_id)
+        if area is not None:
+            action, params = area
+            self._action(action, params)
+            return
         # Prefer sweep.set-room-clean: it takes map/device room ids. The
         # vacuum.start-room-sweep action wants Mijia room ids (prop 2/10), so
         # map ids sent through it fail at device level (verified on v17
@@ -350,6 +432,22 @@ class IjaiVacuumDevice:
             self._action(action, params)
             return
         raise ValueError(f"{self.model} has no usable room-clean action")
+
+    def room_clean_area_params(
+        self, room_ids: Sequence[int | str], map_id: int | None
+    ) -> tuple[object, list] | None:
+        """Return roidmi's start-sweep (area mode) action and params.
+
+        Only usable once the map id is known (it comes from the map upload).
+        """
+        cap = self.profile.room_clean
+        if cap is None or cap.start_area_sweep is None or map_id is None:
+            return None
+        info = json.dumps(
+            {"mapId": int(map_id), "segmentId": [int(r) for r in room_ids]},
+            separators=(",", ":"),
+        )
+        return cap.start_area_sweep, [cap.area_sweep_mode, info]
 
     def room_clean_custom_params(self, room_ids: Sequence[int | str]) -> tuple[object, list] | None:
         """Return the start-custom action and structured params, when available.

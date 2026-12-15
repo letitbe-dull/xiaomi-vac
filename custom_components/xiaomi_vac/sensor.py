@@ -116,6 +116,12 @@ _ALL_SENSORS: tuple[XiaomiSensorDescription, ...] = (
         supported_fn=_has_consumable("detergent_life"),
     ),
     XiaomiSensorDescription(
+        key="sensor_life", translation_key="sensor_life", icon="mdi:leak",
+        native_unit_of_measurement=PERCENTAGE, state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC, value_fn=lambda s: s.sensor_life,
+        supported_fn=_has_consumable("sensor_life"),
+    ),
+    XiaomiSensorDescription(
         key="drying_progress", translation_key="drying_progress", icon="mdi:progress-clock",
         native_unit_of_measurement=PERCENTAGE, state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda s: s.drying_progress,

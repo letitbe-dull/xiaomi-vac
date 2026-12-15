@@ -7,9 +7,12 @@ from __future__ import annotations
 
 from ..types import (
     Action,
+    BaseStationCapability,
     CleanHistoryCapability,
     ConsumablesCapability,
+    CoreCapability,
     DndCapability,
+    DreameConsumablesCapability,
     MapCapability,
     ModelProfile,
     PointZoneCapability,
@@ -21,7 +24,7 @@ from ..types import (
 )
 
 
-# roidmi.vacuum.r1b, roidmi.vacuum.v60, roidmi.vacuum.v66
+# roidmi.vacuum.r1b, roidmi.vacuum.v60
 ROIDMI_R1B = ModelProfile(
     profile_id='roidmi.r1b',
     brand='roidmi',
@@ -163,5 +166,101 @@ ROIDMI_V62 = ModelProfile(
         download_status=Prop(14, 3),
         download_progress=Prop(14, 4),
         voice_url=Prop(14, 5),
+    ),
+)
+
+
+# roidmi.vacuum.v66 (Roidmi EVE Plus) — runnable core, mapped from
+# urn:miot-spec-v2:device:vacuum:0000A006:roidmi-v66:4 (miot-spec.org).
+# Not yet hardware-verified; value tables follow the spec value-lists.
+ROIDMI_V66_CORE = CoreCapability(
+    status=Prop(2, 1),  # status — "Status"
+    fault=Prop(2, 2),  # fault — "Device Fault"
+    fan_speed=Prop(2, 4),  # mode — Silent/Basic/Strong/Full Speed
+    mode=Prop(2, 8),  # sweep-type — Sweep/Mop/Mop And Sweep
+    battery=Prop(3, 1),  # battery-level
+    charging_state=Prop(3, 2),  # charging-state
+    water_level=Prop(8, 11),  # custom.water-level
+    volume=Prop(9, 1),  # speaker.volume (1-100)
+    start=Action(2, 1),  # start-sweep
+    stop=Action(2, 2),  # stop-sweeping
+    pause=Action(8, 8),  # custom.pause
+    charge=Action(3, 1),  # start-charge
+    locate=Action(8, 1),  # custom.find-robot
+    status_map={
+        1: "idle",  # Dormant
+        2: "idle",  # Idle
+        3: "paused",  # Paused
+        4: "cleaning",  # Sweeping
+        5: "returning",  # Go Charging
+        6: "docked",  # Charging
+        7: "error",  # Error
+        8: "cleaning",  # Rfctrl (remote control)
+        9: "docked",  # Fullcharge
+        10: "idle",  # Shutdown
+        11: "paused",  # Findchargerpause
+        12: "docked",  # Station Working
+        13: "returning",  # Backing Clean (back to station mid-clean)
+    },
+    fan_speeds={"silent": 1, "basic": 2, "strong": 3, "full_speed": 4},
+    water_levels={"one": 1, "two": 2, "three": 3, "forth": 4},
+    modes={"sweep": 0, "mop": 1, "sweep_and_mop": 2},
+)
+
+ROIDMI_V66 = ModelProfile(
+    profile_id="roidmi.v66",
+    brand="roidmi",
+    notes=("urn:miot-spec-v2:device:vacuum:0000A006:roidmi-v66:4",),
+    core=ROIDMI_V66_CORE,
+    room_clean=RoomCleanCapability(
+        room_ids=Prop(2, 9),  # room-ids
+        start=Action(2, 3, in_piid=9),  # start-room-sweep (fallback only)
+        start_area_sweep=Action(14, 1, in_piids=(1, 2)),  # sweep.start-sweep
+    ),
+    consumables=DreameConsumablesCapability(
+        # Percent + remaining time per service, same shape as dreame.
+        # main/side split follows python-miio's roidmi mapping (11 = main,
+        # 12 = side); siid 15 is the sensor-cleaning timer ("Sensor" in the
+        # app). Verified against the Roidmi app on hardware 2026-12-14.
+        main_brush_life=Prop(11, 2),
+        main_brush_left_time=Prop(11, 1),
+        reset_main_brush=Action(11, 1),
+        side_brush_life=Prop(12, 2),
+        side_brush_left_time=Prop(12, 1),
+        reset_side_brush=Action(12, 1),
+        filter_life=Prop(10, 1),
+        filter_left_time=Prop(10, 2),
+        reset_filter=Action(10, 1),
+        mop_life=Prop(16, 2),
+        mop_left_time=Prop(16, 1),
+        reset_mop=Action(16, 1),
+        sensor_life=Prop(15, 2),
+        sensor_left_time=Prop(15, 1),
+        reset_sensor=Action(15, 1),
+    ),
+    base_station=BaseStationCapability(
+        empty_dust_bin=Action(8, 6),  # custom.start-dust (auto-empty dock)
+        # custom.work-station-freq: empty the bin every n-th clean, 0 = off
+        # (python-miio dust_collection_frequency).
+        dust_collection_frequency=Prop(8, 2),
+        dust_collection_frequencies={
+            "off": 0,
+            "every_clean": 1,
+            "every_2nd_clean": 2,
+            "every_3rd_clean": 3,
+        },
+        # basestation back-clean-freq (17/9, read-only) + set-back-clean-freq
+        # (17/3 in[9]); the app offers 6/9/12 minutes.
+        back_clean_freq=Prop(17, 9),
+        set_back_clean_freq=Action(17, 3, in_piid=9),
+        back_clean_freqs={"6_min": 6, "9_min": 9, "12_min": 12},
+        # basestation spin-dry-mode (17/11) + set-spin-dry-mode (17/4 in[11]);
+        # app "Mop water volume". The local 8/11 water-level did not move when
+        # this was toggled in the app (hardware test 2026-12-14). Raw values
+        # per option are not in the spec: the select exposes the raw value so
+        # the mapping can be checked on the device.
+        spin_dry_mode=Prop(17, 11),
+        set_spin_dry_mode=Action(17, 4, in_piid=11),
+        spin_dry_modes={"standard": 0, "dry": 1},
     ),
 )

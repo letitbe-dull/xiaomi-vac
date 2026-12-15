@@ -262,6 +262,9 @@
       },
       "voice_pack": {
         "name": "Voice pack"
+      },
+      "sensor_life": {
+        "name": "Sensor cleaning"
       }
     },
     "select": {
@@ -390,6 +393,30 @@
       },
       "active_map": {
         "name": "Active map"
+      },
+      "dust_collection_frequency": {
+        "name": "Dock auto-empty frequency",
+        "state": {
+          "off": "Off",
+          "every_clean": "After every clean",
+          "every_2nd_clean": "Every 2nd clean",
+          "every_3rd_clean": "Every 3rd clean"
+        }
+      },
+      "back_clean_freq": {
+        "name": "Mop back-wash interval",
+        "state": {
+          "6_min": "6 min",
+          "9_min": "9 min",
+          "12_min": "12 min"
+        }
+      },
+      "spin_dry_mode": {
+        "name": "Mop water volume",
+        "state": {
+          "standard": "Standard",
+          "dry": "Dry"
+        }
       }
     },
     "switch": {
@@ -415,6 +442,27 @@
       },
       "empty_dust_bin": {
         "name": "Empty dust bin"
+      },
+      "reset_main_brush": {
+        "name": "Reset main brush"
+      },
+      "reset_side_brush": {
+        "name": "Reset side brush"
+      },
+      "reset_filter": {
+        "name": "Reset filter"
+      },
+      "reset_mop": {
+        "name": "Reset mop pad"
+      },
+      "reset_dust_bag": {
+        "name": "Reset dust bag"
+      },
+      "reset_detergent": {
+        "name": "Reset detergent"
+      },
+      "reset_sensor": {
+        "name": "Reset sensor cleaning"
       }
     },
     "number": {

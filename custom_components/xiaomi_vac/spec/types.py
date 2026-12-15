@@ -100,6 +100,12 @@ class RoomCleanCapability:
     start_custom_status: Prop | None = None
     start_custom_props: Prop | None = None
     segment_cleaning_status: int = 18
+    # roidmi sweep.start-sweep (14/1 in[1,2]): sweep-mode "Area" plus a JSON
+    # clean-info '{"mapId":<id>,"segmentId":[...]}'. Needs the map id the
+    # device embeds in its map upload; 2/3 start-room-sweep ACKs but is
+    # ignored on roidmi (community reports on v60/v66).
+    start_area_sweep: Action | None = None
+    area_sweep_mode: int = 2
 
 
 @dataclass(frozen=True)
@@ -160,6 +166,23 @@ class BaseStationCapability:
     stop_drying: Action | None = None
     start_mop_wash: Action | None = None
     empty_dust_bin: Action | None = None
+    # How often the auto-empty dock empties the dust bin (roidmi
+    # work-station-freq: 0 = off, n = every n-th clean).
+    dust_collection_frequency: Prop | None = None
+    dust_collection_frequencies: dict[str, int] = field(default_factory=dict)
+    # Mop back-wash interval while mopping (roidmi basestation
+    # back-clean-freq): read-only prop, written through its set action.
+    # Options are minutes; the device may report seconds instead, which the
+    # runtime detects from the value it reads.
+    back_clean_freq: Prop | None = None
+    set_back_clean_freq: Action | None = None
+    back_clean_freqs: dict[str, int] = field(default_factory=dict)
+    # Mop water volume the dock leaves after washing (roidmi basestation
+    # spin-dry-mode, app "Mop water volume": Dry / Standard): read-only
+    # prop, written through its set action like back_clean_freq.
+    spin_dry_mode: Prop | None = None
+    set_spin_dry_mode: Action | None = None
+    spin_dry_modes: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -274,6 +297,34 @@ class DreameConsumablesCapability:
     dust_bag_life: Prop | None = None
     dust_bag_left_time: Prop | None = None
     reset_dust_bag: Action | None = None
+    # sensor-cleaning reminder (roidmi siid 15 "Brush Cleaner" instance the
+    # app labels "Sensor": wipe the cliff/obstacle sensors).
+    sensor_life: Prop | None = None
+    sensor_left_time: Prop | None = None
+    reset_sensor: Action | None = None
+
+
+# consumable key -> reset action field on DreameConsumablesCapability
+CONSUMABLE_RESET_ACTIONS = {
+    "main_brush": "reset_main_brush",
+    "side_brush": "reset_side_brush",
+    "filter": "reset_filter",
+    "mop": "reset_mop",
+    "dust_bag": "reset_dust_bag",
+    "detergent": "reset_detergent",
+    "sensor": "reset_sensor",
+}
+
+
+def consumable_reset_actions(consumables) -> dict[str, Action]:
+    """Return the reset actions a profile defines, keyed by consumable."""
+    if not isinstance(consumables, DreameConsumablesCapability):
+        return {}
+    return {
+        key: action
+        for key, attr in CONSUMABLE_RESET_ACTIONS.items()
+        if (action := getattr(consumables, attr)) is not None
+    }
 
 
 _CONSUMABLE_LIFE_KEYS = (
@@ -283,6 +334,7 @@ _CONSUMABLE_LIFE_KEYS = (
     "mop_life",
     "dust_bag_life",
     "detergent_life",
+    "sensor_life",
 )
 
 
