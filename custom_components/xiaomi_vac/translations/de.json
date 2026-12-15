@@ -63,6 +63,7 @@
       "already_configured": "Dieser Staubsauger ist bereits eingerichtet.",
       "reauth_successful": "Sie sind zurück angemeldet. Die Live-Karte wurde wiederhergestellt.",
       "login_failed": "Xiaomi lehnt das ab ({reason}). Überprüfen Sie Ihre E-Mail und Ihr Passwort und versuchen Sie es erneut.",
+      "code_not_sent": "Xiaomi hat keinen Bestätigungscode gesendet ({reason}). Warte eine Weile, bevor du einen neuen Code anforderst, und starte die Einrichtung dann erneut.",
       "no_devices": "Keine unterstützten Staubsauger auf diesem Konto.",
       "unsupported_model": "Dieses Modell wird noch nicht unterstützt ({model})."
     }

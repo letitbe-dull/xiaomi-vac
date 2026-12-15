@@ -334,6 +334,14 @@ class XiaomiVacuumConfigFlow(ConfigFlow, domain=DOMAIN):
             if self.source == SOURCE_REAUTH:
                 return self._finish_reauth()
             return await self.async_step_devices()
+        if state == "code_not_sent":
+            reason_text = getattr(self._cloud, "login_error", "")
+            return self.async_abort(
+                reason="code_not_sent",
+                description_placeholders={
+                    "reason": reason_text if isinstance(reason_text, str) and reason_text else "unknown"
+                },
+            )
         # 70016 (desc 登录验证失败) is Xiaomi's wrong-credentials reply: let them retype.
         if getattr(self._cloud, "login_code", None) == 70016:
             return self._show_credentials_form({"base": "invalid_auth"})
