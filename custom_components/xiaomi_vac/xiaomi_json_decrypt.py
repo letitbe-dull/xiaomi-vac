@@ -49,7 +49,7 @@ def decrypt_xiaomi_json_map(raw: bytes, model: str, device_id: str) -> str:
     if envelope.get("version") != 2:
         raise ValueError(f"unsupported xiaomi map blob version: {envelope.get('version')!r}")
 
-    ciphertext = base64.b64decode(envelope["data"])
+    ciphertext = base64.b64decode(envelope["data"], altchars=b"-_")
     return decrypt_with_model_key(ciphertext, model, device_id).decode("utf-8")
 
 

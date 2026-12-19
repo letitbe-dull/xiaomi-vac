@@ -75,7 +75,7 @@ def dreame_decrypt_cloud_blob(raw: bytes, enckey: str) -> bytes:
 # parser/endpoint instead (the pre-fix behaviour: any xiaomi.* profile not in
 # this set falls back to "ijai") is the leading suspect for the live
 # "-6 invalid config for fds" cloud error on ov42gl: it picks the wrong
-# `get_interim_file_url_pro` endpoint (ijai-only, see map_url_endpoint())
+# `get_interim_file_url_pro` endpoint (see map_url_endpoint())
 # instead of the plain `get_interim_file_url` this family actually needs, and
 # would hand a JSON blob to the ijai protobuf parser even if the URL fetch
 # succeeded. Needs a live camera-entity retest to confirm; ov43gb is added on
@@ -108,15 +108,16 @@ _XIAOMI_JSON_MAP_PROFILES = frozenset({
 })
 
 
-def map_url_endpoint(key: str) -> str:
+def map_url_endpoint(key: str, model: str | None = None) -> str:
     """Cloud endpoint path segment for fetching a map blob.
 
-    ijai is the only confirmed _pro user (ijai.v17 hardware-verified; Tasshack
-    uses _pro when device v3 flag is True). All other brands use the plain
-    variant, per PiotrMachowski's extractor (verified 2026-07-03).
-    Connector falls back to the other variant on a code -8 response.
+    S40 uses the pro endpoint (Xiaomi-Cloud-Map-Extractor #704). Other
+    Xiaomi JSON-map models and non-ijai families try the plain variant
+    first. The connector tries the alternate endpoint when the first fails.
     """
-    return "get_interim_file_url_pro" if key == "ijai" else "get_interim_file_url"
+    if key == "ijai" or model == "xiaomi.vacuum.ov81gl":
+        return "get_interim_file_url_pro"
+    return "get_interim_file_url"
 
 
 def parser_key(profile) -> str:

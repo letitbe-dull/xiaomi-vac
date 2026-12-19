@@ -53,7 +53,7 @@ const MODEL_SHAPE = Object.fromEntries([
   [8, ["ijai.v13","ijai.v1","viomi.v24"]],
   [9, ["dreame.p1248o"]],
   [10, ["xiaomi.d106gl","xiaomi.c103","xiaomi.b108gl"]],
-  [11, ["viomi.v12","xiaomi.ov71gl","viomi.v13","xiaomi.b106bk","xiaomi.d109gl","dreame.r2215","dreame.r2216o","dreame.r2235"]],
+  [11, ["viomi.v12","xiaomi.ov71gl","xiaomi.ov81gl","viomi.v13","xiaomi.b106bk","xiaomi.d109gl","dreame.r2215","dreame.r2216o","dreame.r2235"]],
   [12, ["xiaomi.b112","xiaomi.b112gl","xiaomi.c108","viomi.v45"]],
   [13, ["xiaomi.b112bk"]],
   [14, ["viomi.v19"]],
@@ -111,6 +111,7 @@ const ZONE_CLEAN_MODELS = new Set([
   "xiaomi.vacuum.ov43gb",
   "xiaomi.vacuum.ov51gl",
   "xiaomi.vacuum.ov71gl",
+  "xiaomi.vacuum.ov81gl",
   "xiaomi.vacuum.pv21cn",
   "xiaomi.vacuum.pv32cn",
 ]);

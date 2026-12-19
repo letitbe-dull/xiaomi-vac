@@ -279,7 +279,10 @@ def _empty_grid() -> dict[str, Any]:
 JSON_ROOM_MIN, JSON_ROOM_MAX = 3, 63
 
 
-def extract_json_grid(payload: Any, *, units_per_metre: float = 1.0) -> dict[str, Any]:
+def extract_json_grid(
+    payload: Any, *, units_per_metre: float = 1.0,
+    vacuum_position: tuple[float, float] | None = None,
+) -> dict[str, Any]:
     """Trace room contours from a decrypted xiaomi JSON map payload.
 
     `payload` is the JSON string `MapFetcher._unpack` returns for this brand
@@ -342,9 +345,12 @@ def extract_json_grid(payload: Any, *, units_per_metre: float = 1.0) -> dict[str
         return out
 
     try:
-        res = float(data.get("resolution", 50)) / units_per_metre
-        min_x = float(data.get("origin_x", 0)) / units_per_metre
-        min_y = float(data.get("origin_y", 0)) / units_per_metre
+        native_res = float(data.get("resolution", 50))
+        origin_x = float(data.get("origin_x", 0))
+        origin_y = float(data.get("origin_y", 0))
+        res = native_res / units_per_metre
+        min_x = origin_x / units_per_metre
+        min_y = origin_y / units_per_metre
     except (TypeError, ValueError, ZeroDivisionError) as ex:
         _LOGGER.debug("xiaomi JSON grid: invalid geometry metadata (%s)", ex)
         return _empty_grid()
@@ -352,6 +358,17 @@ def extract_json_grid(payload: Any, *, units_per_metre: float = 1.0) -> dict[str
                      "maxX": min_x + w * res, "maxY": min_y + h * res}
     out["resolution"] = res
     out["room_chains"] = _chains_from_masks(masks)
+
+    # Look up the actual labelled cell under the robot. Room bounding boxes
+    # may overlap or contain holes, so they cannot identify the current room.
+    if vacuum_position is not None and native_res > 0:
+        x, y = vacuum_position
+        col = (x - origin_x) / native_res
+        row = (y - origin_y) / native_res
+        if 0 <= col < w and 0 <= row < h:
+            cell = cells[int(row) * w + int(col)]
+            if JSON_ROOM_MIN <= cell <= JSON_ROOM_MAX:
+                out["vacuum_room"] = grid_to_room.get(cell, cell)
 
     if all(ROOM_MIN <= lab <= ROOM_MAX for lab in masks):
         # Room ids double as valid card room-band values here, so the raster
@@ -505,7 +522,12 @@ def vector_map(md: Any, unpacked: bytes, *, ijai_grid: bool = True,
     if ijai_grid:
         out = extract_grid(unpacked)
     elif json_grid:
-        out = extract_json_grid(unpacked, units_per_metre=units_per_metre)
+        position = md.vacuum_position
+        out = extract_json_grid(
+            unpacked,
+            units_per_metre=units_per_metre,
+            vacuum_position=(position.x, position.y) if position is not None else None,
+        )
     else:
         out = _empty_grid()
         if dreame_grid:
@@ -553,6 +575,14 @@ def vector_map(md: Any, unpacked: bytes, *, ijai_grid: bool = True,
     out["no_mop"] = [[to_m(v) for v in a.as_list()] for a in (md.no_mopping_areas or [])]
     out["zones"] = [[to_m(z.x0), to_m(z.y0), to_m(z.x1), to_m(z.y1)]
                     for z in (md.zones or [])]
-    out["vacuum_room"] = md.vacuum_room
-    out["vacuum_room_name"] = md.vacuum_room_name
+    room_id, room_name = md.vacuum_room, md.vacuum_room_name
+    if json_grid and room_id is None:
+        room_id = out.get("vacuum_room")
+        room = (md.rooms or {}).get(room_id)
+        if room is None:
+            room_id = None
+        else:
+            room_name = room.name
+    out["vacuum_room"] = room_id
+    out["vacuum_room_name"] = room_name
     return out

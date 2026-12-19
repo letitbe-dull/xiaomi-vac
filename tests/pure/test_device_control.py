@@ -149,6 +149,109 @@ def test_ov31gl_room_clean_uses_named_input(monkeypatch):
     ]
 
 
+@pytest.mark.parametrize(("rooms", "payload"), [([4], "4"), ([4, 5], "4,5")])
+def test_s40_room_clean_sends_only_direct_csv_action(monkeypatch, rooms, payload):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "xiaomi.vacuum.ov81gl")
+
+    device.clean_segments(rooms)
+
+    assert _last_calls() == [("action", 2, 16, [payload])]
+
+
+def test_existing_room_clean_accepts_legacy_list_response(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "xiaomi.vacuum.ov71gl")
+    FakeMiotDevice.action_results[(2, 16)] = ["ok"]
+
+    device.clean_segments([4])
+
+    assert _last_calls() == [("action", 2, 16, ["4"])]
+
+
+def test_existing_zone_clean_accepts_legacy_list_response(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "xiaomi.vacuum.ov71gl")
+    FakeMiotDevice.action_results[(2, 37)] = ["ok"]
+
+    device.clean_zone(0, 0, 1, 1)
+
+    assert _last_calls() == [
+        ("action", 2, 37, ['[{"blocks_region":[0,1000,0,0,1000,0,1000,1000],"blocks_attr":0}]'])
+    ]
+
+
+@pytest.mark.parametrize("response", [{"code": -1}, [{"code": -1}]])
+def test_s40_room_clean_reports_rejection_without_global_start(monkeypatch, response):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "xiaomi.vacuum.ov81gl")
+    FakeMiotDevice.action_results[(2, 16)] = response
+
+    with pytest.raises(ValueError, match="rejected the room-clean action"):
+        device.clean_segments([4])
+
+    assert _last_calls() == [("action", 2, 16, ["4"])]
+
+
+def test_s40_local_controls_use_documented_miot_slots(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "xiaomi.vacuum.ov81gl")
+
+    device.start()
+    device.pause()
+    device.return_home()
+    device.locate()
+    device.set_fan_speed("strong")
+    device.set_water_level("level2")
+    device.set_mode("sweep_mop")
+    device.set_volume(70)
+
+    assert _last_calls() == [
+        ("action", 2, 1, []),
+        ("action", 2, 7, []),
+        ("action", 3, 1, []),
+        ("action", 6, 1, []),
+        ("set", 2, 9, 3),
+        ("set", 2, 10, 2),
+        ("set", 2, 4, 3),
+        ("set", 4, 2, 70),
+    ]
+
+
+def test_s40_room_clean_rejects_an_empty_selection(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "xiaomi.vacuum.ov81gl")
+
+    with pytest.raises(ValueError, match="at least one room ID"):
+        device.clean_segments([])
+
+    assert _last_calls() == []
+
+
+@pytest.mark.parametrize("response", [{"code": -1}, [{"code": -1}]])
+def test_s40_zone_clean_sends_mm_corners_and_reports_rejection(monkeypatch, response):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "xiaomi.vacuum.ov81gl")
+    FakeMiotDevice.action_results[(2, 37)] = response
+
+    with pytest.raises(ValueError, match="rejected the zone-clean action"):
+        device.clean_zone(2.5, 1.3, -1.2, -0.75)
+
+    assert _last_calls() == [
+        ("action", 2, 37, ['[{"blocks_region":[-1200,1300,-1200,-750,2500,-750,2500,1300],"blocks_attr":0}]'])
+    ]
+
+
+def test_s40_zone_clean_rejects_a_rectangle_collapsed_by_rounding(monkeypatch):
+    device_mod = load_device_module(monkeypatch)
+    device = device_mod.IjaiVacuumDevice("host", "token", "xiaomi.vacuum.ov81gl")
+
+    with pytest.raises(ValueError, match="non-zero area"):
+        device.clean_zone(1, 0, 1.0001, 1)
+
+    assert _last_calls() == []
+
+
 def test_r2211o_room_clean_uses_start_custom_selects(monkeypatch):
     """start-room-sweep (2/3) ACKs but no-ops on r2211o (issue #83); the
     start-custom action (4/1) with status 18 and a selects payload cleans."""

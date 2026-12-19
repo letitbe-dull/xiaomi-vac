@@ -73,6 +73,21 @@ def test_e101gb_resolves_card_baseline_without_consumables() -> None:
     assert profile.room_clean.start == Action(2, 16, in_piid=15)
 
 
+def test_s40_resolves_with_documented_actions_and_without_dock_controls() -> None:
+    model = "xiaomi.vacuum.ov81gl"
+    profile = get_profile(model)
+
+    assert is_supported(model)
+    assert profile.profile_id == "xiaomi.ov81gl"
+    assert profile.core is get_profile("xiaomi.vacuum.ov71gl").core
+    assert profile.room_clean.room_ids == Prop(2, 15)
+    assert profile.room_clean.start == Action(2, 16, in_piid=15)
+    assert profile.zone_sweep.start == Action(2, 37, in_piid=12)
+    assert profile.base_station is None
+    assert profile.consumables.mop_life == Prop(9, 1)
+    assert profile.consumables.dust_bag_life is None
+
+
 def test_pv21cn_resolves_card_baseline_without_mop_mode() -> None:
     profile = get_profile("xiaomi.vacuum.pv21cn")
 
@@ -122,8 +137,8 @@ def test_registry_counts_match_card_baseline() -> None:
     supported = [model for model in MODEL_PROFILES if is_supported(model)]
     rejected = [model for model in MODEL_PROFILES if not is_supported(model)]
 
-    assert len(MODEL_PROFILES) == 101
-    assert len(supported) == 87
+    assert len(MODEL_PROFILES) == 102
+    assert len(supported) == 88
     assert len(rejected) == 14
 
 

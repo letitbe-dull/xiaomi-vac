@@ -727,12 +727,13 @@ _CLOUD_SESSION = {
     CONF_SERVER: "sg",
     CONF_DEVICE_ID: "did123",
 }
-_X20_MODELS = [
+_ZONE_SWEEP_MODELS = [
     "xiaomi.vacuum.c107",
     "xiaomi.vacuum.d101",
     "xiaomi.vacuum.d102ev",
     "xiaomi.vacuum.d102gl",
     "xiaomi.vacuum.d109gl",
+    "xiaomi.vacuum.ov81gl",
 ]
 _X20_ZONE = [0.82, 0.88, 2.66, 2.925]
 _X20_PAYLOAD = '[{"blocks_region":[820,2925,820,880,2660,880,2660,2925],"blocks_attr":0}]'
@@ -754,8 +755,8 @@ def _vacuum_on_real_device(
     return vac, coord, miot_cls.return_value
 
 
-@pytest.mark.parametrize("model", _X20_MODELS)
-async def test_x20_clean_zone_uses_cloud_first_with_one_action(
+@pytest.mark.parametrize("model", _ZONE_SWEEP_MODELS)
+async def test_zone_sweep_uses_cloud_first_with_one_action(
     hass: HomeAssistant, model: str
 ) -> None:
     vac, coord, local = _vacuum_on_real_device(hass, model, dict(_CLOUD_SESSION))
