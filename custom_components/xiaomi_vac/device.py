@@ -347,7 +347,9 @@ class IjaiVacuumDevice:
         fallback = self.room_clean_start_params(room_ids)
         if fallback is not None:
             action, params = fallback
-            self._action(action, params)
+            result = self._action(action, params)
+            if _action_rejected(result):
+                raise ValueError(f"{self.model} rejected the room-clean action")
             return
         raise ValueError(f"{self.model} has no usable room-clean action")
 
@@ -377,6 +379,8 @@ class IjaiVacuumDevice:
         cap = self.profile.room_clean
         if cap is None or cap.start is None:
             return None
+        if not room_ids:
+            raise ValueError("Room cleaning requires at least one room ID")
         return cap.start, [",".join(str(r) for r in room_ids)]
 
     def room_clean_set_params(self, room_ids: Sequence[int | str]) -> tuple[object, list] | None:
@@ -426,6 +430,8 @@ class IjaiVacuumDevice:
         if self.profile.zone_sweep is not None:
             left, right = sorted((mm[0], mm[2]))
             bottom, top = sorted((mm[1], mm[3]))
+            if left == right or bottom == top:
+                raise ValueError("Zone cleaning requires a rectangle with non-zero area")
             region = [left, top, left, bottom, right, bottom, right, top]
             zones = [{"blocks_region": region, "blocks_attr": 0}]
             return [json.dumps(zones, separators=(",", ":"))]
@@ -445,7 +451,9 @@ class IjaiVacuumDevice:
         start = self.zone_clean_start_action()
         params = self.zone_clean_params(x0, y0, x1, y1)
         if self.profile.zone_sweep is not None:
-            self._action(action, params)
+            result = self._action(action, params)
+            if _action_rejected(result):
+                raise ValueError(f"{self.model} rejected the zone-clean action")
             return
         if (
             action is None
@@ -598,6 +606,15 @@ class IjaiVacuumDevice:
                 return p
         _LOGGER.debug("wifi_sn: siid 7/piid 45 value had no matching serial part")
         return None
+
+
+def _action_rejected(result: object) -> bool:
+    """Detect explicit MIoT errors while accepting legacy list acknowledgements."""
+    if isinstance(result, dict):
+        return result.get("code", 0) != 0
+    if isinstance(result, list):
+        return any(isinstance(item, dict) and item.get("code", 0) != 0 for item in result)
+    return False
 
 
 def _as_int(value) -> int | None:

@@ -95,20 +95,21 @@ async def test_local_step_success(hass: HomeAssistant) -> None:
     assert result["data"][CONF_MODEL] == "ijai.vacuum.v3"
 
 
-async def test_local_step_dreame_supported(hass: HomeAssistant) -> None:
-    """The registry gate accepts a dreame model the old prefix list rejected."""
+@pytest.mark.parametrize("model", ["dreame.vacuum.p2008", "xiaomi.vacuum.ov81gl"])
+async def test_local_step_accepts_registered_model(hass: HomeAssistant, model: str) -> None:
+    """Local setup accepts devices through the model registry."""
     form = await _open_local_form(hass)
 
     with patch(
         "custom_components.xiaomi_vac.config_flow._probe",
-        return_value={"model": "dreame.vacuum.p2008", "mac": "AA:BB:CC:DD:EE:01"},
+        return_value={"model": model, "mac": "AA:BB:CC:DD:EE:01"},
     ):
         result = await hass.config_entries.flow.async_configure(
             form["flow_id"], {CONF_HOST: "1.2.3.4", CONF_TOKEN: TOKEN}
         )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_MODEL] == "dreame.vacuum.p2008"
+    assert result["data"][CONF_MODEL] == model
 
 
 async def test_local_step_rich_reference_unsupported(hass: HomeAssistant) -> None:
@@ -245,11 +246,12 @@ async def _credentials_to_devices(
     )
 
 
-async def test_cloud_dreame_supported_creates_entry(hass: HomeAssistant) -> None:
-    """A dreame model that passes is_supported() creates an entry via cloud flow."""
-    result = await _credentials_to_devices(hass, [_make_device("dreame.vacuum.p2008")])
+@pytest.mark.parametrize("model", ["dreame.vacuum.p2008", "xiaomi.vacuum.ov81gl"])
+async def test_cloud_registered_model_creates_entry(hass: HomeAssistant, model: str) -> None:
+    """The Mi account flow discovers devices through the model registry."""
+    result = await _credentials_to_devices(hass, [_make_device(model)])
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_MODEL] == "dreame.vacuum.p2008"
+    assert result["data"][CONF_MODEL] == model
 
 
 async def test_cloud_entry_does_not_store_password(hass: HomeAssistant) -> None:

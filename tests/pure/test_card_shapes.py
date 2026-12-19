@@ -80,6 +80,7 @@ def test_zone_clean_models_match_verified_profile_family() -> None:
         "xiaomi.vacuum.ov43gb",
         "xiaomi.vacuum.ov51gl",
         "xiaomi.vacuum.ov71gl",
+        "xiaomi.vacuum.ov81gl",
         "xiaomi.vacuum.pv21cn",
         "xiaomi.vacuum.pv32cn",
     }
@@ -102,6 +103,7 @@ def test_zone_sweep_profiles_are_exactly_the_x20_family_and_all_in_the_card() ->
         "xiaomi.vacuum.ov43gb",
         "xiaomi.vacuum.ov51gl",
         "xiaomi.vacuum.ov71gl",
+        "xiaomi.vacuum.ov81gl",
         "xiaomi.vacuum.pv21cn",
         "xiaomi.vacuum.pv32cn",
     }

@@ -183,7 +183,7 @@ class MapFetcher:
             self._brand, wifi_sn=self._wifi_sn, owner_id=self._user_id,
             device_id=self._device_id, model=self._model, device_mac=self._mac,
         )
-        self._endpoint = map_url_endpoint(self._brand)
+        self._endpoint = map_url_endpoint(self._brand, self._model)
         self._ijai_grid = has_ijai_grid(self._brand)
         # True for the xiaomi JSON-map family: room contours are traced from
         # the labelled pixel grid inside its decrypted JSON payload.
@@ -238,6 +238,24 @@ class MapFetcher:
             return dreame_extract_object_name(val), dreame_extract_enckey(val)
         except (TypeError, KeyError, IndexError):
             return None, None
+
+    def _get_s40_object(self, slot: str) -> str | None:
+        """Read the S40's reported map or trajectory object path for this cycle."""
+        piid = {"0": 1, "1": 2}.get(slot)
+        if piid is None:
+            return None
+        try:
+            response = self._cloud.cloud_get_prop(self._server, self._device_id, 10, piid)
+            prop = response["result"][0]
+            if prop.get("code") != 0:
+                return None
+            name = json.loads(prop["value"])["obj_name"]
+            owner, device, suffix = name.split("/")
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+            return None
+        if owner.isdecimal() and device == self._device_id and suffix.isdecimal():
+            return name
+        return None
 
     def _unpack(self, raw: bytes) -> bytes:
         """Brand-dispatch: return decompressed map bytes ready for parser.parse().
@@ -586,9 +604,15 @@ class MapFetcher:
         attempt = self.last_attempt = SlotAttempt(slot=slot)
         self.last_key_type = None
         try:
-            if self._object_name is not None:
+            object_name = self._object_name
+            if self._model == "xiaomi.vacuum.ov81gl":
+                object_name = self._get_s40_object(slot)
+            if object_name is not None:
                 url = self._cloud.map_url(self._server, self._device_id, slot, self._endpoint,
-                                          obj_name=self._object_name)
+                                          obj_name=object_name)
+                if not url and self._model == "xiaomi.vacuum.ov81gl":
+                    # The reported property can lag behind the current upload.
+                    url = self._cloud.map_url(self._server, self._device_id, slot, self._endpoint)
             else:
                 url = self._cloud.map_url(self._server, self._device_id, slot, self._endpoint)
         except CloudUnreachable:
@@ -803,8 +827,8 @@ class MapFetcher:
             "rooms": [{"id": rid, **r.as_dict()} for rid, r in (md.rooms or {}).items()],
             "charger": _od(md.charger),
             "vacuum_position": _od(md.vacuum_position),
-            "vacuum_room": md.vacuum_room,
-            "vacuum_room_name": md.vacuum_room_name,
+            "vacuum_room": vector["vacuum_room"],
+            "vacuum_room_name": vector["vacuum_room_name"],
             "zones": [_od(z) for z in (md.zones or [])],
             "no_go_areas": [_od(a) for a in (md.no_go_areas or [])],
             "no_mopping_areas": [_od(a) for a in (md.no_mopping_areas or [])],
@@ -829,6 +853,9 @@ class MapFetcher:
         filter_suffix = getattr(md, "_dreame_filter_suffix", None)
         if filter_suffix:
             hash_payload += filter_suffix.encode("utf-8")
+        if json_grid and md.vacuum_room is None and vector["vacuum_room"] is not None:
+            # Replace older cached renders of this frame with the derived room.
+            hash_payload += f"|xiaomi_room:{vector['vacuum_room']}".encode()
         return MapResult(
             image_png=buf.getvalue(),
             attributes=attributes,

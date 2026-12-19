@@ -61,6 +61,7 @@ from .profiles.xiaomi import (
     XIAOMI_OV51GL,
     XIAOMI_E101GB,
     XIAOMI_OV71GL,
+    XIAOMI_OV81GL,
     XIAOMI_PV21CN,
     XIAOMI_PV32CN,
 )
@@ -109,6 +110,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     "xiaomi.vacuum.ov51gl": XIAOMI_OV51GL,
     "xiaomi.vacuum.e101gb": XIAOMI_E101GB,
     "xiaomi.vacuum.ov71gl": XIAOMI_OV71GL,
+    "xiaomi.vacuum.ov81gl": XIAOMI_OV81GL,
     "xiaomi.vacuum.pv21cn": XIAOMI_PV21CN,
     "xiaomi.vacuum.pv32cn": XIAOMI_PV32CN,
     # --- viomi --------------------------------------------------------------

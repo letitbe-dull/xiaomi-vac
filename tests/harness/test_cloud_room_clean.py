@@ -60,6 +60,8 @@ _V17_START = ("spec", 2, 7, ["5,7"])
             True,
         ),
         ("ijai.vacuum.v17", [_OK], [_V17_SET_ROOM_CLEAN], False),
+        ("xiaomi.vacuum.ov81gl", [_OK], [("spec", 2, 16, ["5,7"])], False),
+        ("xiaomi.vacuum.ov81gl", [_REJECTED], [("spec", 2, 16, ["5,7"])], True),
         (
             "ijai.vacuum.v17",
             [_REJECTED, _OK],

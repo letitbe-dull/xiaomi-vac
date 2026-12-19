@@ -986,6 +986,27 @@ XIAOMI_OV71GL = replace(
     consumables=None,
 )
 
+# Xiaomi Robot Vacuum S40. The v1 spec matches the shared core slots and enums.
+# S40 owners report CSV room IDs for 2/16 (hass-xiaomi-miot#2858).
+# 2/37 takes the same zone-ids input as the S40 Pro and S40C.
+XIAOMI_OV81GL = ModelProfile(
+    profile_id='xiaomi.ov81gl',
+    brand='xiaomi',
+    notes=("urn:miot-spec-v2:device:vacuum:0000A006:xiaomi-ov81gl:1",),
+    core=XIAOMI_CORE_OV21GL,
+    room_clean=RoomCleanCapability(
+        room_ids=Prop(2, 15),
+        start=Action(2, 16, in_piid=15),
+    ),
+    zone_sweep=ZoneSweepCapability(start=Action(2, 37, in_piid=12)),
+    consumables=DreameConsumablesCapability(
+        main_brush_life=Prop(12, 1), main_brush_left_time=Prop(12, 2),
+        side_brush_life=Prop(13, 1), side_brush_left_time=Prop(13, 2),
+        filter_life=Prop(14, 1), filter_left_time=Prop(14, 2),
+        mop_life=Prop(9, 1), mop_left_time=Prop(9, 2),
+    ),
+)
+
 # xiaomi.vacuum.ov43gb — identical core spec layout to ov21gl, consumables
 # unverified (see ov71gl note above).
 XIAOMI_OV43GB = replace(

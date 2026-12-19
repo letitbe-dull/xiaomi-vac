@@ -27,6 +27,8 @@ import pytest
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
 
+from map_parsers import parser_key
+from spec.registry import get_profile
 from xiaomi_json_decrypt import decrypt_xiaomi_json_map
 
 # Loaded via the synthetic `xvac` package (see tests/pure/conftest.py) — map.py
@@ -36,7 +38,9 @@ from xvac.map import MapFetcher
 _IV = b"ABCDEF1234123412"
 
 
-def _encrypt_like_the_real_app(payload: dict, *, model: str, device_id: str) -> bytes:
+def _encrypt_like_the_real_app(
+    payload: dict, *, model: str, device_id: str, urlsafe: bool = False
+) -> bytes:
     """Mirror of the app's map.js encrypt path: the inverse of decrypt_xiaomi_json_map."""
     model_key = model[-16:].encode("latin1")
     original_work = model_key + device_id.encode("latin1")
@@ -45,7 +49,8 @@ def _encrypt_like_the_real_app(payload: dict, *, model: str, device_id: str) -> 
 
     plaintext = zlib.compress(json.dumps(payload).encode("utf-8"))
     ciphertext = AES.new(encrypt_key, AES.MODE_CBC, _IV).encrypt(pad(plaintext, AES.block_size))
-    envelope = {"version": 2, "data": base64.b64encode(ciphertext).decode("ascii")}
+    encode = base64.urlsafe_b64encode if urlsafe else base64.b64encode
+    envelope = {"version": 2, "data": encode(ciphertext).decode("ascii")}
     return json.dumps(envelope).encode("utf-8")
 
 
@@ -190,3 +195,118 @@ def test_mapfetcher_fetch_splits_rooms_when_room_ids_collide():
     assert result is not None
     assert {r["id"] for r in result.vector["rooms"]} == {3, 4}
     assert {c["id"] for c in result.vector["room_chains"]} == {3, 4}
+
+
+@pytest.mark.parametrize(
+    ("position", "room_id", "room_name"),
+    [
+        ({"x": -75, "y": 100}, 7, "Room A"),
+        ({"x": 75, "y": 100}, 8, "Room B"),
+        ({"x": 50, "y": 100}, 8, "Room B"),
+        ({"x": 25, "y": 100}, None, None),
+        ({"x": -101, "y": 100}, None, None),
+        ({"x": 150, "y": 100}, None, None),
+    ],
+)
+def test_s40_fetches_reported_object_and_renders_urlsafe_json_map(
+    position, room_id, room_name
+):
+    model = "xiaomi.vacuum.ov81gl"
+    payload = {
+        "map_id": 1, "map_type": 1, "height": 5, "width": 5,
+        "resolution": 50, "origin_x": -100, "origin_y": -50,
+        "map_data": base64.b64encode(zlib.compress(bytes([3, 3, 0, 4, 4] * 5))).decode(),
+        "map_room_info": [{"grid_id": 3, "room_id": 7}, {"grid_id": 4, "room_id": 8}],
+        "room_attrs": [{"room_id": 7, "room_name": "Room A"},
+                       {"room_id": 8, "room_name": "Room B"}],
+        "have_pile": True, "pile_x": -75, "pile_y": 0,
+        "position": position,
+        "paths": {"points": [{"x": -75, "y": 0}, {"x": 75, "y": 100}]},
+        "fb_walls": [{"wall_points": [-100, 0, -100, 100]}],
+        "fb_regions": [
+            {"fb_attr": 0, "fb_point": [0, 50, 0, 100, 50, 100, 50, 50]},
+            {"fb_attr": 1, "fb_point": [50, 50, 50, 100, 100, 100, 100, 50]},
+        ],
+    }
+    blob = _encrypt_like_the_real_app(
+        payload, model=model, device_id="12", urlsafe=True
+    )
+    assert any(char in json.loads(blob)["data"] for char in "-_")
+
+    class S40Cloud(FakeCloud):
+        def cloud_get_prop(self, server, did, siid, piid):
+            assert (server, did, siid, piid) == ("de", "12", 10, 1)
+            return {"result": [{"code": 0, "value": '{"index":1,"obj_name":"2/12/0"}'}]}
+
+        def map_url(self, server, did, slot, endpoint, obj_name=None):
+            assert (server, did, slot) == ("de", "12", "0")
+            assert endpoint == "get_interim_file_url_pro"
+            assert obj_name == "2/12/0"
+            return self.url
+
+    fetcher = MapFetcher(
+        S40Cloud(blob=blob), server="de", user_id="1", device_id="12",
+        model=model, mac="", wifi_sn="", parser_brand=parser_key(get_profile(model)),
+    )
+
+    result = fetcher.fetch()
+
+    assert result is not None
+    vector = result.vector
+    assert {room["id"] for room in vector["rooms"]} == {7, 8}
+    assert {chain["id"] for chain in vector["room_chains"]} == {7, 8}
+    assert vector["charger"]["x"] == -0.075
+    assert vector["vacuum"]["y"] == 0.1
+    assert vector["vacuum_room"] == result.attributes["vacuum_room"] == room_id
+    assert vector["vacuum_room_name"] == result.attributes["vacuum_room_name"] == room_name
+    assert vector["walls"] == [[-0.1, 0, -0.1, 0.1]]
+    assert len(vector["no_go"]) == len(vector["no_mop"]) == 1
+    assert vector["path_segments"] == [[[-0.075, 0], [0.075, 0.1]]]
+    assert len(result.attributes["calibration_points"]) == 3
+
+
+def test_s40_trajectory_uses_slot_when_reported_object_is_missing():
+    class S40Cloud(FakeCloud):
+        def cloud_get_prop(self, server, did, siid, piid):
+            assert (server, did, siid, piid) == ("de", "12", 10, 2)
+            return {"result": [{"code": 0, "value": ""}]}
+
+        def map_url(self, server, did, slot, endpoint):
+            assert (server, did, slot) == ("de", "12", "1")
+            assert endpoint == "get_interim_file_url_pro"
+            return self.url
+
+    fetcher = MapFetcher(
+        S40Cloud(), server="de", user_id="1", device_id="12", model="xiaomi.vacuum.ov81gl",
+        mac="", wifi_sn="", parser_brand="xiaomi",
+    )
+
+    assert fetcher.fetch("1") is None
+    assert fetcher.last_attempt.outcome == "empty_download"
+
+
+@pytest.mark.parametrize("property_error", [False, True])
+def test_s40_uses_standard_slot_if_reported_path_or_property_fails(property_error):
+    class S40Cloud(FakeCloud):
+        def __init__(self):
+            super().__init__()
+            self.requests = []
+
+        def cloud_get_prop(self, server, did, siid, piid):
+            if property_error:
+                raise ValueError("invalid cloud response")
+            return {"result": [{"code": 0, "value": '{"index":1,"obj_name":"2/12/0"}'}]}
+
+        def map_url(self, server, did, slot, endpoint, obj_name=None):
+            self.requests.append(obj_name)
+            return None if obj_name else self.url
+
+    cloud = S40Cloud()
+    fetcher = MapFetcher(
+        cloud, server="de", user_id="1", device_id="12", model="xiaomi.vacuum.ov81gl",
+        mac="", wifi_sn="", parser_brand="xiaomi",
+    )
+
+    assert fetcher.fetch("0") is None
+    assert cloud.requests == ([None] if property_error else ["2/12/0", None])
+    assert fetcher.last_attempt.outcome == "empty_download"

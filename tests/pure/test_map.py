@@ -244,6 +244,24 @@ def _ring_area(ring):
     return abs(s) / 2
 
 
+@pytest.mark.parametrize(
+    ("position", "expected"), [
+        ((-75, -175), 3),
+        ((-75, -125), 4),
+        ((-25, -175), None),
+        ((-25, -125), None),
+        ((-101, -125), None),
+        ((0, -175), None),
+    ],
+)
+def test_json_current_room_uses_labelled_cells_with_northward_rows(position, expected):
+    payload = _json_payload(("3w", "41"), origin=(-100, -200))
+    result = map_vector.extract_json_grid(
+        payload, units_per_metre=1000.0, vacuum_position=position,
+    )
+    assert result.get("vacuum_room") == expected
+
+
 def test_extract_json_grid_traces_rooms_from_the_pixel_grid():
     """Contours come from the base64+zlib `map_data` cells, not from a bbox."""
     out = map_vector.extract_json_grid(_json_payload(_JSON_ROWS),

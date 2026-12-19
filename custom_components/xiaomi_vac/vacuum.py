@@ -64,7 +64,7 @@ async def async_setup_entry(
     platform = entity_platform.async_get_current_platform()
     platform.async_register_entity_service(
         "clean_segment",
-        {vol.Required("segments"): vol.All(cv.ensure_list, [vol.Coerce(int)])},
+        {vol.Required("segments"): vol.All(cv.ensure_list, [vol.Coerce(int)], vol.Length(min=1))},
         "async_clean_segment",
     )
     platform.async_register_entity_service(

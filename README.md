@@ -41,7 +41,7 @@ Maps are the main reason this integration exists.
 - **Best-effort recovery** - if a map decode fails because temporary live-key inputs are stale or missing, the coordinator rebuilds the map fetcher on the next cycle.
 
 > [!NOTE]
-> Maps are verified on ijai.v17 hardware only. For other models, map handling follows what upstream projects have proven on real hardware - but we can't test it ourselves. **If you own a Dreame, Viomi, or Xiaomi-labelled model, your feedback is the only way map support gets confirmed.** Whether it works or not, please [open an issue](https://github.com/letitbe-dull/xiaomi-vac/issues) saying your model and what you saw - a working map is as useful to hear about as a broken one.
+> Maps have been verified on ijai.v17 and Xiaomi Robot Vacuum S40 (`xiaomi.vacuum.ov81gl`) hardware. For other models, map handling follows what upstream projects have proven on real hardware - but we can't test it ourselves. **If you own a Dreame, Viomi, or Xiaomi-labelled model, your feedback is the only way map support gets confirmed.** Whether it works or not, please [open an issue](https://github.com/letitbe-dull/xiaomi-vac/issues) saying your model and what you saw - a working map is as useful to hear about as a broken one.
 
 | Cleaning | Paused | Charging | Select rooms |
 |----------|--------|----------|--------------|
@@ -161,31 +161,38 @@ action:
 ### `xiaomi_vac.clean_zone`
 
 Cleans a rectangular area (zone). Coordinates are `[x0, y0, x1, y1]` in the
-map's **metre** space — the same space the map camera/vector endpoint and the
-bundled card use (draw a rectangle on the card, or take the numbers from the
-map attributes).
+map's **metre** space — the same space the vector endpoint and the bundled
+card use. The camera attributes for Xiaomi JSON maps, including the S40,
+report native millimetre coordinates. Divide those coordinates by 1000
+before calling this service directly.
 
 | Field | Description | Example |
 |-------|-------------|---------|
 | `entity_id` | The vacuum entity. | `vacuum.xiaomi_robot_vacuum_s10` |
 | `zone` | Rectangle as `[x0, y0, x1, y1]` in metres. | `[-1.5, 2.2, -0.4, 3.1]` |
 
-Zone cleaning is available for `ijai.vacuum.v17`, `ijai.vacuum.v18`, and `ijai.vacuum.v19`, which share the same command set, and for `xiaomi.vacuum.c107`, `d101`, `d102ev`, `d102gl`, `d109gl`, `e101gb`, `ov21cn`, `ov21gl`, `ov43gb`, `ov51gl`, `ov71gl`, `pv21cn`, and `pv32cn`, which share another. It was tested on an ijai v19 and a `xiaomi.vacuum.d102gl`, and an `ov21gl` owner confirmed the same command cleans a drawn zone on theirs. On the ijai models, zones several metres from the dock were also confirmed on a Xiaomi Robot Vacuum S10. A Xiaomi S20 (`xiaomi.vacuum.d106gl`) owner confirmed it too. The S20 refuses zones smaller than about 0.7 m. The other models are expected to behave the same but are unconfirmed, so please open an issue if yours doesn't. The bundled card shows a draw tool for those models on the map page unless `allow_zone_cleaning: false`: tap it, drag a rectangle, then tap **Clean this area**.
+Zone cleaning is available for `ijai.vacuum.v17`, `ijai.vacuum.v18`, and `ijai.vacuum.v19`, which share the same command set, and for `xiaomi.vacuum.c107`, `d101`, `d102ev`, `d102gl`, `d109gl`, `e101gb`, `ov21cn`, `ov21gl`, `ov43gb`, `ov51gl`, `ov71gl`, `ov81gl`, `pv21cn`, and `pv32cn`, which share another. It was tested on an ijai v19 and a `xiaomi.vacuum.d102gl`, and an `ov21gl` owner confirmed the same command cleans a drawn zone on theirs. A Xiaomi Robot Vacuum S40 (`ov81gl`) owner also confirmed successful completion of a selected rectangular area. On the ijai models, zones several metres from the dock were also confirmed on a Xiaomi Robot Vacuum S10. A Xiaomi S20 (`xiaomi.vacuum.d106gl`) owner confirmed it too. The S20 refuses zones smaller than about 0.7 m. The other models are expected to behave the same but are unconfirmed, so please open an issue if yours doesn't. The bundled card shows a draw tool for those models on the map page unless `allow_zone_cleaning: false`: tap it, drag a rectangle, then tap **Clean this area**.
 
 ## Supported models
 
-These are the [87 models](SUPPORTED-MODELS.md) onboardable today. If yours misbehaves or is missing, please open an issue with the exact model string and what did or did not work.
+These are the [88 models](SUPPORTED-MODELS.md) onboardable today. If yours misbehaves or is missing, please open an issue with the exact model string and what did or did not work.
 
 | Brand | Models |
 |-------|--------|
 | **ijai** | v1, v2, v3, v10, v13, v14, v15, v16, v17, v18, v19 |
-| **Xiaomi** | b106bk/eu, b108gl, c101/eu, c102cn/gl, c103, c104, c107, d101, d102ev/gl, d103cn, d106gl, d109gl, d110ch, e101gb, ov21cn/gl, ov31gl, ov42gl, ov43gb, ov51gl, ov71gl, pv21cn, pv32cn |
+| **Xiaomi** | b106bk/eu, b108gl, c101/eu, c102cn/gl, c103, c104, c107, d101, d102ev/gl, d103cn, d106gl, d109gl, d110ch, e101gb, ov21cn/gl, ov31gl, ov42gl, ov43gb, ov51gl, ov71gl, ov81gl, pv21cn, pv32cn |
 | **Viomi** | v12, v13, v15, v17, v18, v19, v22, v23, v24, v35, v38, v40, v45 |
 | **Dreame** | p2008, p2009, p2027/28/28a/29/36, p2114a/o, p2140/a/p, p2148o, p2149o, p2150a/b/o, p2157, p2187, p2259, r2104, r2205, r2209, r2210, r2211o, r2215, r2216o, r2228/o/z, r2232a, r2233, r2235, r2246, r2247, r2254 |
 
 Not sure of your model string? Check the device label, the Mi Home app device info screen, or Home Assistant's device registry after a local-token setup attempt.
 
 Dreame's only stop-family action is spec-labelled "Pause" — its HA stop and pause buttons both pause the clean rather than stopping outright.
+
+### Xiaomi Robot Vacuum S40
+
+The S40 (`xiaomi.vacuum.ov81gl`) uses the standard local control and Mi Account setup paths. Mi Account setup enables the live map and map-based room selection and rectangle drawing in the bundled card. Room cleaning sends comma-separated map room IDs, a format [reported working through Xiaomi Home](https://github.com/al-one/hass-xiaomi-miot/issues/2858). Rectangle cleaning uses the block-list payload documented for the [S40 Pro and S40C](https://github.com/roquerodrigo/ha-xiaomi-vacuum/blob/main/XIAOMI_VACUUM_API.md).
+
+Mi Account onboarding, start, pause, locate, return to dock, and map refresh during movement have been confirmed on one physical S40. The map includes distinct room IDs, calibration, robot and dock positions, and restricted areas. The current room ID and name have also been observed to update correctly as the robot moved between rooms. The owner reported successful completion of both single-room cleaning and cleaning of a selected rectangular zone, confined to the requested targets. The S40 map and both targeted cleaning requests also have automated coverage with synthetic data. Standalone local-token onboarding has not been tested on this physical unit.
 
 ## Debugging
 

@@ -43,6 +43,7 @@ _VOLUME_MAX_BY_PROFILE_ID = {
     "xiaomi.ov21gl": 100,
     "xiaomi.ov31gl": 100,
     "xiaomi.ov71gl": 100,
+    "xiaomi.ov81gl": 100,
 }
 _VOLUME_MAX_BY_BRAND = {"dreame": 100}
 _VOLUME_MAX_DEFAULT = 10
