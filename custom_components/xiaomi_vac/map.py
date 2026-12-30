@@ -201,6 +201,10 @@ class MapFetcher:
         self.last_attempt: SlotAttempt | None = None
         # ijai only: which AES key type ("hex" or "text") last decrypted a blob.
         self.last_key_type: str | None = None
+        # ijai only: the device-id part of the AES key that last decrypted a
+        # blob. Normally the cloud device id; some robots intermittently
+        # encrypt with a small index ("0".."9") instead (upstream PR #792).
+        self._ijai_key_device_id: str | None = None
         # ijai only: Xiaomi parser for model-key JSON payloads; built on first use.
         self._json_parser = None
         # Dotless cropped base for the live P-frame fast path; populated by
@@ -267,15 +271,7 @@ class MapFetcher:
             from .xiaomi_json_decrypt import decrypt_xiaomi_json_map
             return decrypt_xiaomi_json_map(raw, self._model, self._device_id)
         if self._brand == "ijai":
-            # Upstream picks hex vs text key by a model list that misses some
-            # aliases. Let the parser try its own choice first, then the other type.
-            try:
-                unpacked = self._parser.unpack_map(raw, **self._unpack_kw)
-                self.last_key_type = "hex" if ijai_hex_key_first(self._model) else "text"
-                return unpacked
-            except (ValueError, zlib.error):
-                unpacked, self.last_key_type = ijai_unpack_any_key(raw, **self._unpack_kw)
-                return unpacked
+            return self._ijai_unpack(raw)
         if self._brand == "viomi" and raw.startswith(b"\x1f\x8b"):
             # Some viomi profiles (confirmed on v22) upload a gzip-wrapped blob
             # instead of the raw zlib stream ViomiMapDataParser.unpack_map()
@@ -285,6 +281,38 @@ class MapFetcher:
             import gzip
             return gzip.decompress(raw)
         return self._parser.unpack_map(raw, **self._unpack_kw)
+
+    # ijai key-id fallbacks: the robot sometimes encrypts cloud map blobs with
+    # a small index ("0".."9") in place of the cloud device id (upstream PR #792).
+    _IJAI_KEY_FALLBACK_IDS = tuple(str(i) for i in range(10))
+
+    def _ijai_unpack(self, raw: bytes) -> bytes:
+        """Decrypt an ijai blob, trying alternate key ids (upstream PR #792).
+
+        Order: last id that worked, the real device id, then "0".."9". For
+        each id, the parser's own key-type choice first, then the other type
+        (see ijai_unpack_any_key). The working id is remembered for the next
+        blob so the extra attempts cost nothing once one decrypts.
+        """
+        ids = [self._ijai_key_device_id, self._device_id, *self._IJAI_KEY_FALLBACK_IDS]
+        ids = list(dict.fromkeys(i for i in ids if i))
+        last_err: Exception | None = None
+        for key_id in ids:
+            kw = {**self._unpack_kw, "device_id": key_id}
+            try:
+                unpacked = self._parser.unpack_map(raw, **kw)
+                self.last_key_type = "hex" if ijai_hex_key_first(self._model) else "text"
+            except Exception as ex:  # noqa: BLE001 - any decrypt/parse failure: try the other key type
+                try:
+                    unpacked, self.last_key_type = ijai_unpack_any_key(raw, **kw)
+                except Exception as ex2:  # noqa: BLE001
+                    last_err = ex2 if not isinstance(ex, ValueError) else ex
+                    continue
+            if key_id != self._device_id:
+                _LOGGER.debug("ijai map decrypted with alternate key id %r", key_id)
+            self._ijai_key_device_id = key_id
+            return unpacked
+        raise last_err if last_err is not None else ValueError("ijai map decrypt failed")
 
     def _parse_viomi_json_trailer(self, unpacked: bytes):
         """viomi.vacuum.v22 (confirmed; likely siblings) doesn't use the

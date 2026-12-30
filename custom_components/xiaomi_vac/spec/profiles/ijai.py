@@ -133,6 +133,7 @@ IJAI_V1 = ModelProfile(
         get_map_list=Action(10, 1, out_piids=(4,)),
         upload_by_mapid=Action(10, 2, in_piid=6, out_piids=(6, 7, 18)),
         upload_by_mapid_ii=Action(10, 14, in_piid=6, out_piids=(6, 7, 18, 21)),
+        upload_by_maptype=Action(10, 6, in_piid=15, out_piids=(6, 7, 18)),
         set_current_map=Action(10, 3, in_piid=6),
         point_zone=PointZoneCapability(
             service=9,
@@ -255,6 +256,7 @@ IJAI_V2 = ModelProfile(
         get_map_list=Action(10, 1, out_piids=(4,)),
         upload_by_mapid=Action(10, 2, in_piid=6, out_piids=(6, 7, 18)),
         upload_by_mapid_ii=Action(10, 14, in_piid=6, out_piids=(6, 7, 18, 21)),
+        upload_by_maptype=Action(10, 6, in_piid=15, out_piids=(6, 7, 18)),
         set_current_map=Action(10, 3, in_piid=6),
         point_zone=PointZoneCapability(
             service=9,
@@ -372,6 +374,7 @@ IJAI_V3 = ModelProfile(
         get_map_list=Action(10, 1, out_piids=(4,)),
         upload_by_mapid=Action(10, 2, in_piid=6, out_piids=(6, 7, 18)),
         upload_by_mapid_ii=Action(10, 14, in_piid=6, out_piids=(6, 7, 18, 21)),
+        upload_by_maptype=Action(10, 6, in_piid=15, out_piids=(6, 7, 18)),
         set_current_map=Action(10, 3, in_piid=6),
         point_zone=PointZoneCapability(
             service=9,
@@ -498,6 +501,7 @@ IJAI_V10 = ModelProfile(
         get_map_list=Action(10, 1, out_piids=(4,)),
         upload_by_mapid=Action(10, 2, in_piid=6, out_piids=(6, 7, 18)),
         upload_by_mapid_ii=Action(10, 14, in_piid=6, out_piids=(6, 7, 18, 21)),
+        upload_by_maptype=Action(10, 6, in_piid=15, out_piids=(6, 7, 18)),
         set_current_map=Action(10, 3, in_piid=6),
         point_zone=PointZoneCapability(
             service=9,
@@ -618,6 +622,7 @@ IJAI_V13 = ModelProfile(
         get_map_list=Action(10, 1, out_piids=(4,)),
         upload_by_mapid=Action(10, 2, in_piid=6, out_piids=(6, 7, 18)),
         upload_by_mapid_ii=Action(10, 14, in_piid=6, out_piids=(6, 7, 18, 21)),
+        upload_by_maptype=Action(10, 6, in_piid=15, out_piids=(6, 7, 18)),
         set_current_map=Action(10, 3, in_piid=6),
         point_zone=PointZoneCapability(
             service=9,
@@ -740,6 +745,7 @@ IJAI_V14 = ModelProfile(
         get_map_list=Action(10, 1, out_piids=(4,)),
         upload_by_mapid=Action(10, 2, in_piid=6, out_piids=(6, 7, 18)),
         upload_by_mapid_ii=Action(10, 14, in_piid=6, out_piids=(6, 7, 18, 21)),
+        upload_by_maptype=Action(10, 6, in_piid=15, out_piids=(6, 7, 18)),
         set_current_map=Action(10, 3, in_piid=6),
         point_zone=PointZoneCapability(
             service=9,
@@ -863,6 +869,7 @@ IJAI_V17 = ModelProfile(
         get_map_list=Action(10, 1, out_piids=(4,)),
         upload_by_mapid=Action(10, 2, in_piid=6, out_piids=(6, 7, 18)),
         upload_by_mapid_ii=Action(10, 14, in_piid=6, out_piids=(6, 7, 18, 21)),
+        upload_by_maptype=Action(10, 6, in_piid=15, out_piids=(6, 7, 18)),
         set_current_map=Action(10, 3, in_piid=6),
         point_zone=PointZoneCapability(
             service=9,
