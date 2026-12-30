@@ -783,5 +783,5 @@ def test_ijai_profiles_expose_upload_by_maptype():
         assert profile is not None, model
         action = profile.map.upload_by_maptype
         assert action is not None, model
-        assert (action.siid, action.aiid, action.in_piid) == (10, 6, 15)
+        assert (action.siid, action.aiid, action.in_piid) == (10, 6, 7)
 
