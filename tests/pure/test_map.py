@@ -706,3 +706,82 @@ def test_viomi_fetch_exposes_native_id_on_vector_rooms():
     assert {rid: r["native_id"] for rid, r in rooms.items()} == {10: 1, 11: 2}
     assert result.vector["charger"] == {"x": 0.331, "y": 0.017}
 
+
+# --- ijai alternate map-key device ids (upstream PR #792) -------------------
+def _ijai_blob_encrypted_with(device_id: str, plaintext: bytes, *,
+                              wifi_sn: str = "SN123", owner_id: str = "1000",
+                              mac: str = "AA:BB:CC:DD:EE:FF") -> bytes:
+    """Build an ijai cloud blob encrypted the way the parser decrypts it.
+
+    Mirrors map_parsers.ijai_decrypt(): the key is md5(aes_encrypt(
+    "wifi+owner+device", mac+suffix)); the blob is a padded AES-ECB encryption
+    of the hex-encoded zlib stream.
+    """
+    import zlib
+
+    from Crypto.Cipher import AES
+    from Crypto.Hash import MD5
+    from Crypto.Util.Padding import pad
+    from vacuum_map_parser_ijai.aes_decryptor import aes_encrypt
+
+    model = "ijai.vacuum.v19"
+    mac_part = "".join(mac.lower().split(":"))
+    suffix = model.split(".")[-1]
+    if len(suffix) == 2:
+        suffix = "00" + suffix
+    elif len(suffix) == 3:
+        suffix = "0" + suffix
+    aeskey = aes_encrypt("+".join([wifi_sn, owner_id, device_id]), mac_part + suffix)
+    digest = MD5.new(aeskey.encode("utf-8")).hexdigest()
+    key = bytes.fromhex(digest)
+    return AES.new(key, AES.MODE_ECB).encrypt(
+        pad(zlib.compress(plaintext).hex().encode("utf-8"), 16))
+
+
+def _ijai_fetcher(device_id: str = "7000000007"):
+    from xvac.map import MapFetcher
+
+    return MapFetcher(
+        SimpleNamespace(), server="de", user_id="1000", device_id=device_id,
+        model="ijai.vacuum.v19", mac="AA:BB:CC:DD:EE:FF", wifi_sn="SN123",
+        parser_brand="ijai")
+
+
+def test_ijai_unpack_falls_back_to_alternate_key_device_id():
+    """A blob encrypted with key id "2" (not the cloud device id) still decrypts."""
+    plaintext = b"synthetic ijai v19 map data " * 4
+    fetcher = _ijai_fetcher("7000000007")
+
+    assert fetcher._unpack(_ijai_blob_encrypted_with("2", plaintext)) == plaintext
+    assert fetcher._ijai_key_device_id == "2"
+
+
+def test_ijai_unpack_remembers_the_working_key_id_per_blob():
+    """The key id that worked is tried first and updated when the robot switches."""
+    p1, p2 = b"first map payload " * 8, b"second map payload " * 8
+    fetcher = _ijai_fetcher("7000000007")
+
+    assert fetcher._unpack(_ijai_blob_encrypted_with("2", p1)) == p1
+    assert fetcher._unpack(_ijai_blob_encrypted_with("7", p2)) == p2
+    assert fetcher._ijai_key_device_id == "7"
+
+
+def test_ijai_unpack_raises_when_no_known_key_id_or_key_type_decrypts():
+    blob = _ijai_blob_encrypted_with("not-a-device-id", b"payload " * 8)
+    fetcher = _ijai_fetcher("7000000007")
+
+    with pytest.raises(Exception):
+        fetcher._unpack(blob)
+
+
+def test_ijai_profiles_expose_upload_by_maptype():
+    """upload-by-maptype (siid 10, aiid 6, in = map type) is on the map capability."""
+    from xvac.spec.registry import get_profile
+
+    for model in ("ijai.vacuum.v19", "ijai.vacuum.v17", "ijai.vacuum.v18", "ijai.vacuum.v3"):
+        profile = get_profile(model)
+        assert profile is not None, model
+        action = profile.map.upload_by_maptype
+        assert action is not None, model
+        assert (action.siid, action.aiid, action.in_piid) == (10, 6, 7)
+

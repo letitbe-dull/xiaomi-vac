@@ -55,6 +55,10 @@ class MapCapability:
     get_map_list: Action | None = None
     upload_by_mapid: Action | None = None
     upload_by_mapid_ii: Action | None = None
+    # upload-by-maptype (siid 10, aiid 6): in = map type (0 realtime, 1 point,
+    # 2 area, 3 memory); Mi Home uses it to ask for a realtime upload while
+    # cleaning (upstream PR #789).
+    upload_by_maptype: Action | None = None
     set_current_map: Action | None = None
     point_zone: PointZoneCapability | None = None
     # multi-map management

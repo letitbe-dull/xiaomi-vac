@@ -137,6 +137,8 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         self._mqtt_refresh_needs_upload = False
         self._mqtt_upload_waiters: set[asyncio.Future[None]] = set()
         self._last_upload_request_at: dict[int, float] = {}
+        # Last upload-by-maptype (realtime) request; throttled like the map-id one.
+        self._last_realtime_request_at: float | None = None
         # The upload request sent since the last cycle began; the next cycle's record takes it.
         self._pending_upload_request: UploadRequest | None = None
         self._last_live_at: float | None = None
@@ -542,6 +544,38 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         self._pending_upload_request = UploadRequest("local", True)
         return True
 
+    async def async_request_realtime_upload(self) -> bool:
+        """Ask the vacuum (through the cloud) for a realtime map upload, like Mi Home.
+
+        Mi Home sends upload-by-maptype (siid 10, aiid 6) with map type 0
+        (realtime); sent over the LAN the robot answers "user ack timeout"
+        (upstream PR #789). Without this request the cloud keeps serving the
+        map uploaded at the end of the previous clean, so the live map only
+        moves at the end of the next one.
+        """
+        cap = self._device.profile.map
+        action = getattr(cap, "upload_by_maptype", None) if isinstance(cap, MapCapability) else None
+        if action is None or self._cloud is None:
+            return False
+        now = time.monotonic()
+        if (self._last_realtime_request_at is not None
+                and now - self._last_realtime_request_at < _MAP_UPLOAD_THROTTLE_SECONDS):
+            return False
+        self._last_realtime_request_at = now
+        d = self.entry.data
+        from .vacuum import _cloud_action_ok
+        try:
+            response = await self.hass.async_add_executor_job(
+                self._cloud.cloud_action, d[CONF_SERVER], d[CONF_DEVICE_ID],
+                action.siid, action.aiid, [0],
+            )
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Realtime map upload request failed: %s", err)
+            return False
+        ok = _cloud_action_ok(response)
+        _LOGGER.debug("Realtime map upload request (map type 0) accepted=%s", ok)
+        return ok
+
     def _cloud_request_map_upload(self, map_id: int) -> bool:
         """Blocking: send the profile's upload actions through the cloud; True on the first accepted reply."""
         from .vacuum import _cloud_action_ok  # vacuum imports the package, which imports this module
@@ -738,6 +772,7 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         self._tune_interval()
         if self._is_active():
             await self.async_request_map_upload()
+            await self.async_request_realtime_upload()
         cycle_parser = parser_key(self._device.profile)
         owner_source, owner_matches = describe_map_key_owner(
             cycle_parser, self.entry.data.get(CONF_OWNER_UID), self.entry.data[CONF_USER_ID]
