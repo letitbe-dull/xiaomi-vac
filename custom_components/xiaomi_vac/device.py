@@ -535,7 +535,20 @@ class IjaiVacuumDevice:
         except Exception as err:  # noqa: BLE001 - hints are best-effort only
             _LOGGER.debug("Local map hints read failed: %s", err)
             return None
-        return {name: vals.get(prop) for name, prop in wanted}
+        hints = {name: vals.get(prop) for name, prop in wanted}
+        # v19 quirk: cur-cleaning-path (10/5) comes back with code 0 but no
+        # value inside a get_properties batch; a single get_property_by read
+        # returns it. Without this fallback the only hint that actually moves
+        # during a clean is always None.
+        if hints.get("cur_cleaning_path") is None and getattr(cap, "current_path", None):
+            prop = cap.current_path
+            try:
+                reply = self._dev.get_property_by(prop.siid, prop.piid)
+                if reply and reply[0].get("code") == 0:
+                    hints["cur_cleaning_path"] = reply[0].get("value")
+            except Exception as err:  # noqa: BLE001 - hints are best-effort only
+                _LOGGER.debug("Local map hint %s/%s single read failed: %s", prop.siid, prop.piid, err)
+        return hints
 
     def map_upload_actions(self) -> list:
         """Return the profile's map-upload Actions in the order they are tried."""
