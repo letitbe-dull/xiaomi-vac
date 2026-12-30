@@ -45,6 +45,7 @@ from .map_diagnostics import (
     pick_map_key_owner,
     resolve_active_id,
 )
+from .map_hints import changed_hints
 from .map_parsers import parser_key, required_map_key_inputs
 from .spec.types import MapCapability
 
@@ -139,6 +140,9 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         self._last_upload_request_at: dict[int, float] = {}
         # Last upload-by-maptype (realtime) request; throttled like the map-id one.
         self._last_realtime_request_at: float | None = None
+        # Last local (LAN) map hints read: cur-map-id / map-num / cleaning path /
+        # has-new-map. Used to notice map changes without waiting for cloud data.
+        self._last_local_hints: dict | None = None
         # The upload request sent since the last cycle began; the next cycle's record takes it.
         self._pending_upload_request: UploadRequest | None = None
         self._last_live_at: float | None = None
@@ -576,6 +580,25 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         _LOGGER.debug("Realtime map upload request (map type 0) accepted=%s", ok)
         return ok
 
+    async def _async_check_local_hints(self) -> None:
+        """Read the robot's cheap LAN map hints and react to changes.
+
+        Plain MIoT get_properties over UDP — no cloud and no root needed. A
+        changed cur-map-id / map-num / cleaning path / has-new-map means the
+        robot's map state moved, so request a realtime upload (throttled) and
+        let this cycle's fetch pick up the new blob. First reads and
+        unreadable values (-4001) never trigger.
+        """
+        hints = await self.hass.async_add_executor_job(self._device.map_hints)
+        if hints is None:
+            return
+        changed = changed_hints(self._last_local_hints, hints)
+        self._last_local_hints = hints
+        if not changed:
+            return
+        _LOGGER.debug("Local map hints changed: %s", sorted(changed))
+        await self.async_request_realtime_upload()
+
     def _cloud_request_map_upload(self, map_id: int) -> bool:
         """Blocking: send the profile's upload actions through the cloud; True on the first accepted reply."""
         from .vacuum import _cloud_action_ok  # vacuum imports the package, which imports this module
@@ -770,6 +793,7 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
 
     async def _async_update_data(self) -> MapResult:
         self._tune_interval()
+        await self._async_check_local_hints()
         if self._is_active():
             await self.async_request_map_upload()
             await self.async_request_realtime_upload()

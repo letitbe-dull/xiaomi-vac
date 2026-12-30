@@ -507,6 +507,36 @@ class IjaiVacuumDevice:
                 return payload
         return []
 
+    def map_hints(self) -> dict | None:
+        """Best-effort local (LAN) map hints, read with one get_properties batch.
+
+        Returns {"cur_map_id", "map_num", "cur_cleaning_path", "has_new_map"}
+        (values the robot refuses over LAN — e.g. -4001 — are None), or None
+        when the profile exposes none of them or the read itself fails.
+        No cloud involved: plain MIoT over the local miIO connection.
+        """
+        cap = self.profile.map
+        if not isinstance(cap, MapCapability):
+            return None
+        wanted = [
+            (name, prop)
+            for name, prop in (
+                ("cur_map_id", getattr(cap, "current_map_id", None)),
+                ("map_num", getattr(cap, "map_num", None)),
+                ("cur_cleaning_path", getattr(cap, "current_path", None)),
+                ("has_new_map", getattr(cap, "has_new_map", None)),
+            )
+            if prop is not None
+        ]
+        if not wanted:
+            return None
+        try:
+            vals = self._batch_get([prop for _, prop in wanted])
+        except Exception as err:  # noqa: BLE001 - hints are best-effort only
+            _LOGGER.debug("Local map hints read failed: %s", err)
+            return None
+        return {name: vals.get(prop) for name, prop in wanted}
+
     def map_upload_actions(self) -> list:
         """Return the profile's map-upload Actions in the order they are tried."""
         cap = self.profile.map
