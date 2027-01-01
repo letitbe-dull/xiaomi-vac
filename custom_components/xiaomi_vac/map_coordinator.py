@@ -181,8 +181,9 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
         return self._map_list_meta
 
     def _is_active(self) -> bool:
+        """Whether the vacuum is moving. Once it stops answering, `data` is only its last known status."""
         data = self._control.data
-        return bool(data and data.activity in _ACTIVE)
+        return bool(self._control.last_update_success and data and data.activity in _ACTIVE)
 
     def _tune_interval(self) -> None:
         """Poll fast while the vacuum is moving, slowly (safety-net) when docked/idle."""
@@ -194,6 +195,10 @@ class XiaomiMapCoordinator(DataUpdateCoordinator[MapResult]):
 
     def _on_control_update(self) -> None:
         """Apply a changed poll interval now rather than after the pending poll."""
+        if self._was_active and not self._control.last_update_success:
+            # Lost mid-clean, maybe for one poll only: keep the pending map poll, which
+            # slows down if the vacuum is still not answering by then.
+            return
         before = self.update_interval
         self._tune_interval()
         if self.update_interval != before:

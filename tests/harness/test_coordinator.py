@@ -1570,3 +1570,67 @@ async def test_map_is_fetched_once_about_a_minute_after_the_vacuum_leaves_a_clea
         assert fetcher.fetch.call_count == 2  # repeated idle polls add nothing
 
     await coord.async_shutdown()
+
+
+# ---------------------------------------------------------------------------
+# Map coordinator: the vacuum stops answering in the middle of a clean
+# ---------------------------------------------------------------------------
+
+
+def _stop_answering_mid_clean(coord: XiaomiMapCoordinator):
+    """Start a clean, then fail a status poll: `data` stays on the last known status."""
+    on_control_update = coord._control.async_add_listener.call_args.args[0]
+    coord._control.data = SimpleNamespace(activity="cleaning")
+    on_control_update()
+    coord._control.last_update_success = False
+    on_control_update()
+    return on_control_update
+
+
+async def test_map_poll_slows_down_when_the_vacuum_stops_answering_mid_clean(
+    hass: HomeAssistant,
+) -> None:
+    cloud = MagicMock()
+    coord = _cloud_upload_coord(hass, cloud)
+    with patch.object(coord, "_schedule_refresh") as schedule:
+        on_control_update = _stop_answering_mid_clean(coord)
+        cycle = await _run_cycle(hass, coord)
+        assert coord.update_interval == timedelta(seconds=MAP_IDLE_INTERVAL)
+        assert cycle["upload_request_sent"] is False
+        cloud.cloud_action.assert_not_called()
+
+        # It answers again, still cleaning: back to the fast poll right away.
+        schedule.reset_mock()
+        coord._control.last_update_success = True
+        on_control_update()
+        assert coord.update_interval == timedelta(seconds=MAP_SCAN_INTERVAL)
+        schedule.assert_called_once()
+
+
+async def test_missed_status_poll_mid_clean_does_not_push_back_the_map_poll(
+    hass: HomeAssistant,
+) -> None:
+    coord = _map_coord(hass)
+    with patch.object(coord, "_schedule_refresh") as schedule:
+        on_control_update = _stop_answering_mid_clean(coord)
+        coord._control.last_update_success = True
+        on_control_update()
+    assert coord.update_interval == timedelta(seconds=MAP_SCAN_INTERVAL)
+    schedule.assert_called_once()  # when the clean started, not on the missed poll
+
+
+async def test_post_clean_fetch_waits_until_a_lost_vacuum_answers_again(
+    hass: HomeAssistant,
+) -> None:
+    coord = _map_coord(hass)
+    with (
+        patch.object(coord, "_schedule_refresh"),
+        patch("custom_components.xiaomi_vac.map_coordinator.async_call_later") as call_later,
+    ):
+        on_control_update = _stop_answering_mid_clean(coord)
+        call_later.assert_not_called()
+
+        coord._control.last_update_success = True
+        coord._control.data = SimpleNamespace(activity="docked")
+        on_control_update()
+        call_later.assert_called_once()
