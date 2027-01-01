@@ -36,7 +36,7 @@ Maps are the main reason this integration exists.
 - **Multi-map display** - devices that expose a map list can show the active map first, then stored maps that can be fetched and decoded.
 - **Card-facing API** - `/api/xiaomi_vac/map/{target}` serves authenticated vector-map JSON for the bundled card and local dashboard clients.
 - **Recorder-friendly camera** - large map geometry is kept out of Home Assistant history while still being available to the card and camera attributes.
-- **Adaptive polling** - maps refresh faster while the vacuum is cleaning or returning, and slower while it is idle or docked.
+- **Adaptive polling** - maps refresh faster while the vacuum is cleaning or returning, and slower while it is idle, docked or offline.
 - **Encryption support** - dreame models with encrypted cloud maps are decrypted automatically.
 - **Best-effort recovery** - if a map decode fails because temporary live-key inputs are stale or missing, the coordinator rebuilds the map fetcher on the next cycle.
 
